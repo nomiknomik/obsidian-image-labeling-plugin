@@ -1,12 +1,16 @@
-# Nach Obsidian-Doku "Release your plugin with GitHub Actions": ein Tag, der
-# exakt der Version in manifest.json entspricht (z. B. 0.1.1, ohne "v"),
-# baut das Plugin und legt einen Release-Entwurf mit den drei Dateien an.
+# Nach Obsidian-Doku "Release your plugin with GitHub Actions".
+# Zwei Wege:
+#  - Tag pushen, der exakt der Version in manifest.json entspricht (z. B. 0.1.1, ohne "v")
+#  - oder in GitHub: Actions -> "Release Obsidian plugin" -> "Run workflow" (auf main):
+#    Tag wird aus manifest.json erzeugt.
+# Ergebnis: Release-Entwurf mit main.js, manifest.json, styles.css.
 name: Release Obsidian plugin
 
 on:
   push:
     tags:
       - "*"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -28,10 +32,13 @@ jobs:
           npm ci
           npm run build
           npm test
-      - name: Tag muss Manifest-Version entsprechen
+      - name: Version bestimmen
         run: |
-          tag="${GITHUB_REF#refs/tags/}"
-          test "$tag" = "$(node -p "require('./manifest.json').version")"
+          version="$(node -p "require('./manifest.json').version")"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "$GITHUB_REF_NAME" = "$version" || { echo "Tag $GITHUB_REF_NAME passt nicht zu manifest.json ($version)"; exit 1; }
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate artifact attestation
         uses: actions/attest@v4
         with:
@@ -43,8 +50,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="${GITHUB_REF#refs/tags/}"
-          gh release create "$tag" \
-            --title="$tag" \
+          gh release create "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title="$VERSION" \
             --draft \
             main.js manifest.json styles.css
