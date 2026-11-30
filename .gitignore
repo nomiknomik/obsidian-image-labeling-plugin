@@ -16,3 +16,4 @@ tests/integration/out/
 *.dcm
 !tests/fixtures/*
 !docs/screenshots/*
+!docs/logo.png

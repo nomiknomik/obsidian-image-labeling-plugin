@@ -2,7 +2,7 @@
 // oeffentliche Repo gelangen. Laeuft in CI und per "npm run datenschutz".
 // Regeln:
 //  1. Bilddateien nur in tests/fixtures/ (synthetisch, <= 20 kB) und
-//     docs/screenshots/ (nur PNG, Aufnahmen mit synthetischen Testbildern).
+//     docs/screenshots/ (nur PNG, Aufnahmen mit synthetischen Testbildern) und docs/logo.png.
 //  2. Keine JPEGs mit Kamera-Hersteller/-Modell oder GPS im EXIF.
 //  3. Keine HEIC/DICOM/RAW-Formate.
 import { execSync } from "node:child_process";
@@ -34,7 +34,7 @@ function exifVerdaechtig(buf) {
 
 for (const d of dateien.filter(f => BILD.test(f))) {
   const fixture = d.startsWith("tests/fixtures/");
-  const screenshot = d.startsWith("docs/screenshots/");
+  const screenshot = d.startsWith("docs/screenshots/") || d === "docs/logo.png";
   if (!fixture && !screenshot) { fehler.push(`${d}: Bilder nur in tests/fixtures/ oder docs/screenshots/ erlaubt`); continue; }
   if (/\.(heic|heif|dcm|dng|cr2|nef|arw|tiff?)$/i.test(d)) { fehler.push(`${d}: Format nicht erlaubt`); continue; }
   if (screenshot && !/\.png$/i.test(d)) { fehler.push(`${d}: Screenshots nur als PNG`); continue; }

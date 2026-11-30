@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.svg" width="120" alt="Image Labeling logo"></p>
+<p align="center"><img src="docs/logo.png" width="120" alt="Image Labeling logo"></p>
 
 # Image Labeling
 
