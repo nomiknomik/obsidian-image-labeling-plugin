@@ -66,8 +66,8 @@ npm run datenschutz        # privacy check: no real photos in the repo
 npm version patch          # bump manifest.json + versions.json, then push the tag
 ```
 
-Pushing a tag equal to the manifest version (e.g. `0.1.1`, no `v`) creates a draft release via
-GitHub Actions.
+Pushing a tag equal to the manifest version (e.g. `0.1.1`, no `v`), or running the “Release
+Obsidian plugin” workflow manually, creates a draft release via GitHub Actions.
 
 ## License
 
