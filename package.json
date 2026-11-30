@@ -1,6 +1,6 @@
 {
   "name": "obsidian-image-labeling-plugin",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Annotate photos from any folder with arrows, stars, numbered markers and text, then save the images and a Markdown block straight into your vault.",
   "main": "main.js",

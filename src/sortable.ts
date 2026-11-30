@@ -54,10 +54,8 @@ export function sortierbarMachen(
 
   function lueckeMarkieren(els: HTMLElement[], idx: number) {
     lueckeEntfernen();
-    const luecke = container.ownerDocument.createElement("div");
-    luecke.className = "opbl-einfuege-luecke";
-    if (idx >= els.length) container.appendChild(luecke);
-    else container.insertBefore(luecke, els[idx]);
+    const luecke = container.createDiv({ cls: "opbl-einfuege-luecke" });
+    if (idx < els.length) container.insertBefore(luecke, els[idx]);
   }
   function lueckeEntfernen() {
     container.querySelectorAll(".opbl-einfuege-luecke").forEach(el => el.remove());

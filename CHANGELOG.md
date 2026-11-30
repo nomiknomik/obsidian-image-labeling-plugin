@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 – 2026-11-30
+
+Restliche Review-Hinweise behoben: Mindestversion Obsidian 1.7.2 (`revealLeaf` mit Promise),
+Einfüge-Markierung im Filmstreifen über Obsidians `createDiv`.
+
 ## 0.1.1 – 2026-11-30
 
 Hinweise aus dem automatischen Review des Community-Verzeichnisses umgesetzt:
