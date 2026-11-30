@@ -13,5 +13,7 @@
 `this.app` statt globalem `app`, kein unnötiges `console.log`, Sentence case in der UI,
 keine Netzwerkzugriffe (Datenschutz-Prämisse des Plugins).
 
-**Release:** `npm version patch|minor|major` → Tag (ohne `v`) pushen oder in GitHub unter Actions „Release Obsidian plugin“ → „Run workflow“ → GitHub Action erstellt
-Release-Entwurf → veröffentlichen. Changelog in `CHANGELOG.md`.
+**Release:** Version mit `npm version patch|minor|major --no-git-tag-version` erhöhen
+(aktualisiert manifest.json + versions.json), Abschnitt in `CHANGELOG.md` ergänzen, nach `main`
+bringen. Die GitHub Action baut, prüft und veröffentlicht das Release automatisch (Tag = Version,
+ohne `v`). Danach auf community.obsidian.md „Check for new releases“.

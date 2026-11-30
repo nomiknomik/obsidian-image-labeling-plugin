@@ -64,11 +64,11 @@ npm run build              # type check + main.js
 npm test                   # unit tests
 npm run test:integration   # plugin against an Obsidian API mock in Chromium (Playwright)
 npm run datenschutz        # privacy check: no real photos in the repo
-npm version patch          # bump manifest.json + versions.json, then push the tag
+npm version patch --no-git-tag-version   # bump manifest.json + versions.json
 ```
 
-Pushing a tag equal to the manifest version (e.g. `0.1.1`, no `v`), or running the “Release
-Obsidian plugin” workflow manually, creates a draft release via GitHub Actions.
+When a new version in `manifest.json` reaches `main`, GitHub Actions builds, checks and publishes
+the release automatically (tag = version, no `v`; notes from `CHANGELOG.md`).
 
 ## License
 

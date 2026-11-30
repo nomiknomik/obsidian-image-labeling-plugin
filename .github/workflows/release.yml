@@ -1,15 +1,15 @@
-# Nach Obsidian-Doku "Release your plugin with GitHub Actions".
-# Zwei Wege:
-#  - Tag pushen, der exakt der Version in manifest.json entspricht (z. B. 0.1.1, ohne "v")
-#  - oder in GitHub: Actions -> "Release Obsidian plugin" -> "Run workflow" (auf main):
-#    Tag wird aus manifest.json erzeugt.
-# Ergebnis: Release-Entwurf mit main.js, manifest.json, styles.css.
+# Nach Obsidian-Doku "Release your plugin with GitHub Actions", automatisiert:
+# Kommt auf main eine manifest.json mit neuer Version an (z. B. 0.1.2), wird
+# das Plugin gebaut, geprueft und als Release <Version> (Tag ohne "v")
+# veroeffentlicht - mit main.js, manifest.json, styles.css und den Notizen aus
+# CHANGELOG.md. Existiert das Release schon, passiert nichts.
+# Manuell weiterhin moeglich: Actions -> "Release Obsidian plugin" -> "Run workflow".
 name: Release Obsidian plugin
 
 on:
   push:
-    tags:
-      - "*"
+    branches: [main]
+    paths: [manifest.json]
   workflow_dispatch:
 
 jobs:
@@ -21,26 +21,33 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v4
+      - name: Version bestimmen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./manifest.json').version")"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release $version existiert bereits - nichts zu tun."
+            echo "VORHANDEN=1" >> "$GITHUB_ENV"
+          fi
       - name: Use Node.js
+        if: env.VORHANDEN != '1'
         uses: actions/setup-node@v4
         with:
           node-version: "20.x"
       - name: Datenschutz-Pruefung
+        if: env.VORHANDEN != '1'
         run: node werkzeuge/datenschutz-check.mjs
       - name: Build plugin
+        if: env.VORHANDEN != '1'
         run: |
           npm ci
           npm run lint
           npm run build
           npm test
-      - name: Version bestimmen
-        run: |
-          version="$(node -p "require('./manifest.json').version")"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            test "$GITHUB_REF_NAME" = "$version" || { echo "Tag $GITHUB_REF_NAME passt nicht zu manifest.json ($version)"; exit 1; }
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate artifact attestation
+        if: env.VORHANDEN != '1'
         uses: actions/attest@v4
         with:
           subject-path: |
@@ -48,6 +55,7 @@ jobs:
             manifest.json
             styles.css
       - name: Create release
+        if: env.VORHANDEN != '1'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -58,5 +66,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title="$VERSION" \
             --notes-file notes.md \
-            --draft \
             main.js manifest.json styles.css
