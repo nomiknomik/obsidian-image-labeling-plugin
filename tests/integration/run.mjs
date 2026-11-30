@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true });
 
 const js = buildSync({
   entryPoints: [path.join(hier, "einstieg.ts")], bundle: true, format: "iife", write: false, platform: "browser",
-  alias: { obsidian: path.join(hier, "obsidian-mock.ts"), fs: path.join(hier, "node-mock.ts"), path: path.join(hier, "node-mock.ts"), electron: path.join(hier, "node-mock.ts") },
+  alias: { obsidian: path.join(hier, "obsidian-mock.ts") },
 }).outputFiles[0].text;
 const css = readFileSync(path.join(wurzel, "styles.css"), "utf8");
 const themeCss = `body{margin:0;font-family:sans-serif;--background-primary:#1e1e1e;--background-primary-alt:#262626;--background-secondary:#2a2a2a;
@@ -46,8 +46,20 @@ await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>$
 await page.waitForFunction(() => window.__bereit);
 
 const DATEIEN = ["probe-10.jpg", "probe-2.jpg", "probe-rot.jpg", "probe-screenshot.png"];
-await page.evaluate(d => { for (const [n, b64] of d) window.__externeDateien["/extern/kamera/" + n] = { b64, mtime: 1700000000000 }; },
-  DATEIEN.map(n => [n, readFileSync(path.join(fixtures, n)).toString("base64")]));
+// Testdateien fuer Drag&Drop (wie aus Explorer/Finder gezogen)
+await page.evaluate(d => { window.__testDateien = Object.fromEntries(d); },
+  [...DATEIEN, "probe-blau.jpg"].map(n => [n, readFileSync(path.join(fixtures, n)).toString("base64")]));
+const ziehen = namen => page.evaluate(namen => {
+  const dt = new DataTransfer();
+  for (const n of namen) {
+    const bin = atob(window.__testDateien[n]); const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    dt.items.add(new File([u], n, { type: n.endsWith(".png") ? "image/png" : "image/jpeg" }));
+  }
+  const ziel = document.querySelector(".opbl-canvas-wrapper");
+  ziel.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  ziel.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+}, namen);
 
 const vault = () => page.evaluate(() => [...window.__app.vault.dateien.entries()].map(([p, e]) => ({ p, typ: typeof e.inhalt === "string" ? "text" : "bin", text: typeof e.inhalt === "string" ? e.inhalt : null, groesse: typeof e.inhalt === "string" ? e.inhalt.length : e.inhalt.byteLength })));
 const notizText = async name => (await vault()).find(d => d.p === name)?.text;
@@ -75,7 +87,7 @@ await check("Bilder von ausserhalb des Vaults laden (Dateidialog), EXIF-Sortieru
   await bilderLaden(DATEIEN.map(n => path.join(fixtures, n)));
   await page.waitForFunction(() => document.querySelectorAll(".opbl-miniatur").length === 4);
   const s = await st();
-  assert.ok(s.bilder.every(b => b.originalPfad.startsWith("/extern/kamera/")), "Originalpfade gemerkt");
+  assert.ok(s.bilder.every(b => !("originalPfad" in b)), "keine lokalen Pfade gespeichert");
   const mitExif = s.bilder.filter(b => b.hatExif);
   assert.ok(mitExif.length >= 2, "EXIF gelesen");
   for (let i = 1; i < mitExif.length; i++) assert.ok(mitExif[i - 1].aufnahmezeit <= mitExif[i].aufnahmezeit, "chronologisch");
@@ -168,7 +180,7 @@ await check("Speichern als neue Notiz: Bilder im Anhangsordner, EXIF entfernt, B
   console.log("   Notiz:\n   " + notiz.text.replace(/(%%op-bild-labeling v1 \S+ )(\S{30})\S+/, "$1$2…").split("\n").join("\n   "));
 });
 
-await check("Wiederoeffnen aus der Notiz: Annotationen, Titel, Abwahl, Originale von ausserhalb", async () => {
+await check("Wiederoeffnen aus der Notiz: Vault-Bilder gesperrt, Originale per Drag&Drop zuordnen", async () => {
   const vorher = await st();
   await knopf("Zurücksetzen").click(); await page.locator(".modal button", { hasText: "Verwerfen" }).click();
   assert.equal((await st()).bilder.length, 0);
@@ -177,9 +189,16 @@ await check("Wiederoeffnen aus der Notiz: Annotationen, Titel, Abwahl, Originale
   assert.equal(s.bilder.length, 4);
   assert.equal(s.projektId, vorher.projektId);
   assert.equal(s.ziel, notizPfad);
-  assert.ok(s.bilder.every(b => !b.originalFehlt), "Originale gefunden");
+  assert.ok(s.bilder.every(b => b.originalFehlt), "ohne fs: zunaechst alle gesperrt");
   assert.deepEqual(s.bilder.map(b => [b.titel, b.aktiv, b.annotationen.length]), vorher.bilder.map(b => [b.titel, b.aktiv, b.annotationen.length]));
+  assert.ok(!(await notizText(notizPfad)).includes("/extern/"), "kein Pfad in der Notiz");
   assert.ok(await knopf("aktualisieren").isVisible(), "Knopf 'In … aktualisieren' sichtbar");
+  await notices();
+  await ziehen(DATEIEN);
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("4 Original(e) zugeordnet")));
+  const s2 = await st();
+  assert.ok(s2.bilder.every(b => !b.originalFehlt), "alle zugeordnet");
+  assert.equal(s2.bilder.length, 4, "keine Duplikate durch Drag&Drop");
 });
 
 await check("Erneut speichern mit eigenem Dateinamen: Dateien umbenannt, kein Duplikat, Block ersetzt", async () => {
@@ -198,12 +217,12 @@ await check("Erneut speichern mit eigenem Dateinamen: Dateien umbenannt, kein Du
 });
 
 await check("Original fehlt: Bild wird aus dem Vault angezeigt, gesperrt, beim Speichern nicht ueberschrieben; Originale suchen", async () => {
-  const s0 = await st();
-  const fehlt = s0.bilder[0].originalPfad;
-  await page.evaluate(p => { window.__weg = window.__externeDateien[p]; delete window.__externeDateien[p]; }, fehlt);
   await page.evaluate(p => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath(p)), notizPfad);
-  const n = await notices();
-  assert.ok(n.some(x => x.includes("1 Original(e) nicht gefunden")), n.join(" | "));
+  const s0 = await st();
+  await notices();
+  await ziehen(s0.bilder.slice(1).map(b => b.dateiname));
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("3 Original(e) zugeordnet, 1 fehlen noch")));
+  await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
   const s = await st();
   assert.equal(s.bilder[0].originalFehlt, true);
   assert.equal(await page.locator(".opbl-wz-btn", { hasText: "Pfeil" }).isDisabled(), true, "Werkzeuge gesperrt");
@@ -219,7 +238,6 @@ await check("Original fehlt: Bild wird aus dem Vault angezeigt, gesperrt, beim S
 
 await check("Originale suchen… ordnet per Dateiname zu", async () => {
   // Zuruecksetzen auf Zustand "Original fehlt" und ueber den Knopf zuordnen
-  await page.evaluate(p => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath(p)), notizPfad);
   const s = await st();
   const fehlendes = s.bilder.find(b => b.originalFehlt);
   assert.ok(fehlendes, "es fehlt ein Original");

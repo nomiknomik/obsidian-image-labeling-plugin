@@ -63,9 +63,11 @@ export default class OpBildLabelingPlugin extends Plugin {
 
   async einstellungenLaden(): Promise<void> {
     const gespeichert = ((await this.loadData()) ?? {}) as Partial<PluginEinstellungen>;
+    // "letzterQuellordner" stammt aus 0.1.0 und wird nicht mehr gespeichert.
+    const { letzterQuellordner: _alt, ...rest } = gespeichert as Partial<PluginEinstellungen> & { letzterQuellordner?: string };
     this.einstellungen = {
       ...STANDARD_EINSTELLUNGEN,
-      ...gespeichert,
+      ...rest,
       ui: { ...UI_EINSTELLUNGEN_STANDARD, ...(gespeichert.ui ?? {}) },
     };
   }

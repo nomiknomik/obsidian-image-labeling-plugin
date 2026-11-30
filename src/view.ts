@@ -7,7 +7,7 @@ import { ProjektState } from "./state";
 import { zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
 import { erzeugeMarkdown } from "./markdown";
 import { sortierbarMachen } from "./sortable";
-import { bildAusDatei, bildElementLaden, dateiVonPfad, istBildDatei, ordnerVonPfad, pfadVonDatei } from "./quelle";
+import { bildAusDatei, bildElementLaden, istBildDatei, platzhalterBild } from "./quelle";
 import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge";
 import { bloeckeFinden, GefundenerBlock } from "./projektdaten";
 import { speichern, Ziel } from "./speichern";
@@ -76,11 +76,11 @@ export class OpBildView extends ItemView {
     dateiInput.onchange = () => {
       const dateien = Array.from(dateiInput.files || []);
       dateiInput.value = "";
-      if (this.dateiAuswahlModus === "originale") void this.originaleZuordnen(dateien);
+      if (this.dateiAuswahlModus === "originale") void this.originaleZuordnen(dateien).then(z => { if (!z.size) new Notice("Keine passenden Dateinamen gefunden."); });
       else void this.dateienImportieren(dateien);
     };
     const btnOriginale = kopf.createEl("button", { text: "Originale suchen…" });
-    btnOriginale.title = "Fehlende Originalbilder (beim Wiederöffnen nicht gefunden) per Dateiname neu zuordnen";
+    btnOriginale.title = "Originalbilder nach dem Wiederöffnen per Dateiname zuordnen, um die Annotationen zu bearbeiten";
     btnOriginale.onclick = () => { this.dateiAuswahlModus = "originale"; dateiInput.click(); };
     this.el.btnOriginale = btnOriginale;
     const btnAusNotiz = kopf.createEl("button", { text: "Aus Notiz laden…" });
@@ -241,44 +241,47 @@ export class OpBildView extends ItemView {
   private dateiAuswahlModus: "import" | "originale" = "import";
 
   // ---------------------------------------------------------------- Import
+  // Fehlen nach dem Wiederoeffnen Originale, werden gleichnamige Dateien
+  // diesen Bildern zugeordnet; alle uebrigen kommen als neue Bilder dazu.
   private async dateienImportieren(dateien: File[]): Promise<void> {
-    const bilder = dateien.filter(istBildDatei);
+    let bilder = dateien.filter(istBildDatei);
+    if (this.state.bilder.some(b => b.originalFehlt)) {
+      const zugeordnet = await this.originaleZuordnen(bilder);
+      bilder = bilder.filter(f => !zugeordnet.has(f));
+    }
     if (!bilder.length) return;
     this.status(`Lade ${bilder.length} Bild(er)…`);
     const neue: Bild[] = [];
     for (const f of bilder) {
       try {
-        const pfad = pfadVonDatei(f);
-        neue.push(await bildAusDatei(f, this.state.neueBildId(), this.urls, pfad));
-        if (pfad) this.plugin.einstellungen.letzterQuellordner = ordnerVonPfad(pfad);
+        neue.push(await bildAusDatei(f, this.state.neueBildId(), this.urls));
       } catch {
         new Notice(`„${f.name}“ konnte nicht gelesen werden.`);
       }
     }
     this.state.bilderHinzufuegen(neue);
-    void this.plugin.einstellungenSpeichern();
     this.status("");
   }
 
   // Ordnet gewaehlte Dateien per Dateiname den Bildern zu, deren Original
   // beim Wiederoeffnen fehlte.
-  private async originaleZuordnen(dateien: File[]): Promise<void> {
+  private async originaleZuordnen(dateien: File[]): Promise<Set<File>> {
     const fehlend = this.state.bilder.filter(b => b.originalFehlt);
-    let zugeordnet = 0;
+    const verwendet = new Set<File>();
     for (const f of dateien) {
       const b = fehlend.find(x => x.originalFehlt && x.dateiname.toLowerCase() === f.name.toLowerCase());
       if (!b) continue;
       try {
-        const neu = await bildAusDatei(f, b.id, this.urls, pfadVonDatei(f));
+        const neu = await bildAusDatei(f, b.id, this.urls);
         b.img = neu.img; b.breite = neu.breite; b.hoehe = neu.hoehe;
-        b.originalPfad = neu.originalPfad;
         b.originalFehlt = false;
-        zugeordnet++;
+        verwendet.add(f);
       } catch { /* ungueltige Datei - ueberspringen */ }
     }
     const rest = this.state.bilder.filter(b => b.originalFehlt).length;
-    new Notice(`${zugeordnet} Original(e) zugeordnet` + (rest ? `, ${rest} fehlen noch.` : "."));
+    if (verwendet.size) new Notice(`${verwendet.size} Original(e) zugeordnet` + (rest ? `, ${rest} fehlen noch.` : "."));
     this.state.aendern();
+    return verwendet;
   }
 
   // ---------------------------------------------------------------- Laden aus Notiz
@@ -304,29 +307,31 @@ export class OpBildView extends ItemView {
     s.sortierModus = daten.sortierModus || s.sortierModus;
     s.exportOptionen = { ...s.exportOptionen, ...daten.export };
 
+    // Angezeigt wird zunaechst die gespeicherte (eingebrannte) Vault-Datei.
+    // Zum Weiterbearbeiten der Annotationen werden die Originale per
+    // Drag&Drop oder "Originale suchen…" ueber den Dateinamen zugeordnet.
     let fehlendeOriginale = 0, verloren = 0;
     for (const g of daten.bilder) {
       let img: HTMLImageElement | null = null;
-      let originalFehlt = false;
-      const original = g.originalPfad ? await dateiVonPfad(g.originalPfad) : null;
-      if (original) {
-        img = await bildElementLaden(original, this.urls).catch(() => null);
+      const vf = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
+      if (vf instanceof TFile) {
+        const bytes = await this.app.vault.readBinary(vf);
+        img = await bildElementLaden(new Blob([bytes], { type: g.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
       }
-      if (!img && g.vaultPfad) {
-        const vf = this.app.vault.getAbstractFileByPath(g.vaultPfad);
-        if (vf instanceof TFile) {
-          const bytes = await this.app.vault.readBinary(vf);
-          img = await bildElementLaden(new Blob([bytes], { type: g.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
-          originalFehlt = !!img;
-        }
+      // Kein Vault-Bild (abgewaehlt und nie gespeichert, oder geloescht):
+      // Platzhalter behalten, damit Annotationen/Titel nicht verloren gehen.
+      if (!img) {
+        img = await platzhalterBild(g.breite ?? 800, g.hoehe ?? 600, g.dateiname, this.urls).catch(() => null);
+        if (!img) continue;
+        if (g.aktiv) verloren++;
       }
-      if (!img) { verloren++; continue; }
-      if (originalFehlt) fehlendeOriginale++;
+      fehlendeOriginale++;
+      const { originalPfad: _alt, ...gespeichert } = g;
       s.bilder.push({
-        ...g,
+        ...gespeichert,
         exportname: g.exportBasisname,
-        img, breite: img.naturalWidth, hoehe: img.naturalHeight,
-        originalFehlt,
+        img, breite: g.breite ?? img.naturalWidth, hoehe: g.hoehe ?? img.naturalHeight,
+        originalFehlt: true,
       });
     }
     s.zaehlerNachLaden();
@@ -346,8 +351,8 @@ export class OpBildView extends ItemView {
     s.aendern();
     this.status("");
     const teile = [`Projekt aus „${datei.basename}“ geladen: ${s.bilder.length} Bild(er)`];
-    if (fehlendeOriginale) teile.push(`${fehlendeOriginale} Original(e) nicht gefunden – „Originale suchen…“`);
-    if (verloren) teile.push(`${verloren} Bild(er) weder als Original noch im Vault auffindbar`);
+    if (fehlendeOriginale) teile.push("Zum Bearbeiten der Annotationen die Originalbilder hierher ziehen oder „Originale suchen…“ (Zuordnung über den Dateinamen)");
+    if (verloren) teile.push(`${verloren} gespeicherte(s) Bild(er) nicht mehr im Vault – grauer Platzhalter`);
     if (this.markdownManuell) teile.push("Markdown aus der Notiz übernommen (von Hand bearbeitet)");
     new Notice(teile.join(". ") + ".", 8000);
   }
@@ -459,7 +464,7 @@ export class OpBildView extends ItemView {
       cb.title = "Abgewählte Bilder werden nicht gespeichert und erscheinen nicht im Markdown";
       cb.addEventListener("click", ev => { ev.stopPropagation(); this.state.bildAktivToggeln(b.id); });
       zeile.createSpan({ cls: "opbl-miniatur-index", text: String(index + 1) });
-      if (b.originalFehlt) zeile.createSpan({ cls: "opbl-warnung", text: "⛓", attr: { title: "Original nicht gefunden – nur Titel/Notiz/Reihenfolge änderbar" } });
+      if (b.originalFehlt) zeile.createSpan({ cls: "opbl-warnung", text: "⛓", attr: { title: "Original nicht zugeordnet – nur Titel/Notiz/Reihenfolge änderbar" } });
       else if (!b.hatExif) zeile.createSpan({ cls: "opbl-warnung", text: "⚠", attr: { title: "Kein EXIF-Zeitstempel, sortiert nach Dateidatum/-name" } });
       el.title = b.dateiname;
       el.addEventListener("click", ev => {
@@ -494,7 +499,7 @@ export class OpBildView extends ItemView {
     zeichneBild(this.ctx, b, zielBreite, zielHoehe, !b.originalFehlt);
     this.auswahlMarkieren(b, zielBreite, zielHoehe);
     c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl");
-    this.el.originalHinweis.setText(b.originalFehlt ? "Original nicht gefunden – Annotationen gesperrt. „Originale suchen…“ in der Kopfzeile." : "");
+    this.el.originalHinweis.setText(b.originalFehlt ? "Original nicht zugeordnet – Annotationen gesperrt. Original hierher ziehen oder „Originale suchen…“." : "");
   }
 
   // Dezente Markierung der ausgewaehlten Annotation (nur Ansicht, nie Export).

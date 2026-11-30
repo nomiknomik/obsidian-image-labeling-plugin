@@ -1,27 +1,12 @@
-// Bildquelle AUSSERHALB des Vaults. Obsidian (Desktop) laeuft in Electron:
-// ein <input type="file"> oeffnet den nativen System-Dateidialog, der auf
-// jeden Ordner zeigen kann - nicht nur auf den Vault. Den absoluten Pfad der
-// gewaehlten Datei liefert Electron ueber webUtils.getPathForFile (neu) bzw.
-// File.path (alt); er wird nur fuer das spaetere Wiederoeffnen gespeichert.
-// Gelesen wird ausschliesslich lokal (File-API bzw. Node-fs), nie ueber das Netz.
+// Bildquelle AUSSERHALB des Vaults. Obsidian laeuft in Electron: ein
+// <input type="file"> oeffnet den nativen System-Dateidialog, der auf jeden
+// Ordner zeigen kann - nicht nur auf den Vault. Zusaetzlich Drag&Drop aus
+// Explorer/Finder. Beides liefert File-Objekte des Browsers; das Plugin
+// greift nie selbst auf das Dateisystem zu (kein Node-fs) und speichert
+// keine lokalen Pfade.
 
 import { liesAufnahmezeit } from "./exif";
 import type { Bild } from "./typen";
-
-// Nur Desktop (manifest: isDesktopOnly) - Node- und Electron-Module stehen
-// dort zur Verfuegung und werden von esbuild als extern behandelt.
-import { promises as fsPromises } from "fs";
-import * as path from "path";
-import * as electron from "electron";
-
-export function pfadVonDatei(file: File): string | null {
-  try {
-    const p = electron.webUtils?.getPathForFile(file);
-    if (p) return p;
-  } catch { /* aeltere Electron-Version */ }
-  const alt = (file as File & { path?: string }).path;
-  return alt || null;
-}
 
 export function istBildDatei(f: { name: string; type?: string }): boolean {
   return /^image\/(jpe?g|png)$/.test(f.type || "") || /\.(jpe?g|png)$/i.test(f.name);
@@ -29,23 +14,6 @@ export function istBildDatei(f: { name: string; type?: string }): boolean {
 
 export function formatErkennen(f: { name: string; type?: string }): "jpeg" | "png" {
   return /^image\/png$/.test(f.type || "") || /\.png$/i.test(f.name) ? "png" : "jpeg";
-}
-
-// Liest eine Datei ueber ihren absoluten Pfad (Wiederoeffnen aus der Notiz).
-export async function dateiVonPfad(pfad: string): Promise<File | null> {
-  try {
-    const [inhalt, stat] = await Promise.all([fsPromises.readFile(pfad), fsPromises.stat(pfad)]);
-    const name = path.basename(pfad);
-    const type = formatErkennen({ name }) === "png" ? "image/png" : "image/jpeg";
-    const bytes = new Uint8Array(inhalt.buffer, inhalt.byteOffset, inhalt.byteLength);
-    return new File([bytes], name, { type, lastModified: stat.mtimeMs });
-  } catch {
-    return null;
-  }
-}
-
-export function ordnerVonPfad(pfad: string): string {
-  return path.dirname(pfad);
 }
 
 function zeitAusLastModified(ms: number): string | null {
@@ -67,6 +35,30 @@ export function bildElementLaden(blob: Blob, urls: Set<string>): Promise<HTMLIma
   });
 }
 
+// Grauer Platzhalter fuer Bilder ohne Vault-Datei (z. B. abgewaehlt und nie
+// gespeichert), bis das Original per Drag&Drop/Dialog zugeordnet wird.
+export function platzhalterBild(breite: number, hoehe: number, dateiname: string, urls: Set<string>): Promise<HTMLImageElement> {
+  const b = Math.max(40, Math.round(breite)), h = Math.max(30, Math.round(hoehe));
+  const canvas = createEl("canvas");
+  canvas.width = b;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#6b6b6b";
+    ctx.fillRect(0, 0, b, h);
+    ctx.fillStyle = "#f0f0f0";
+    ctx.font = `${Math.max(10, Math.round(b / 22))}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(dateiname, b / 2, h / 2 - b / 30);
+    ctx.fillText("Original zuordnen", b / 2, h / 2 + b / 30);
+  }
+  return new Promise((resolve, reject) => canvas.toBlob(blob => {
+    if (blob) resolve(bildElementLaden(blob, urls));
+    else reject(new Error("Platzhalter konnte nicht erzeugt werden"));
+  }));
+}
+
 export function basisname(dateiname: string): string {
   const i = dateiname.lastIndexOf(".");
   return i > -1 ? dateiname.slice(0, i) : dateiname;
@@ -74,7 +66,7 @@ export function basisname(dateiname: string): string {
 
 // Erzeugt ein neues Bild-Objekt aus einer Datei (Fallback-Kette fuer die
 // Aufnahmezeit: EXIF -> Dateidatum).
-export async function bildAusDatei(file: File, id: string, urls: Set<string>, pfad: string | null): Promise<Bild> {
+export async function bildAusDatei(file: File, id: string, urls: Set<string>): Promise<Bild> {
   const format = formatErkennen(file);
   const exifZeit = format === "jpeg" ? await liesAufnahmezeit(file) : null;
   const img = await bildElementLaden(file, urls);
@@ -82,7 +74,6 @@ export async function bildAusDatei(file: File, id: string, urls: Set<string>, pf
   return {
     id,
     dateiname: file.name,
-    originalPfad: pfad,
     exportBasisname: basis,
     exportname: basis,
     format,

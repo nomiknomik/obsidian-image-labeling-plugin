@@ -17,7 +17,6 @@ export type Annotation = PfeilAnnotation | PunktAnnotation | NummerAnnotation | 
 export interface Bild {
   id: string;
   dateiname: string;          // Originalname der Quelldatei
-  originalPfad: string | null; // absoluter Pfad ausserhalb des Vaults (fuer Wiederoeffnen)
   exportBasisname: string;    // Originalname ohne Endung, kollisionsfrei im Projekt
   exportname: string;         // finaler Dateiname (State.exportnamenAktualisieren)
   format: "jpeg" | "png";

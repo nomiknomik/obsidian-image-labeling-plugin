@@ -31,7 +31,6 @@ export function projektdatenAusState(state: ProjektState): Projektdaten {
     bilder: state.bilder.map(b => ({
       id: b.id,
       dateiname: b.dateiname,
-      originalPfad: b.originalPfad,
       exportBasisname: b.exportBasisname,
       format: b.format,
       aufnahmezeit: b.aufnahmezeit,
@@ -43,6 +42,8 @@ export function projektdatenAusState(state: ProjektState): Projektdaten {
       notiz: b.notiz,
       annotationen: b.annotationen,
       vaultPfad: b.vaultPfad,
+      breite: b.breite,
+      hoehe: b.hoehe,
     })),
   };
 }

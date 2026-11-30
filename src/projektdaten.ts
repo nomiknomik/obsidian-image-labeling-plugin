@@ -22,7 +22,8 @@ export const DATEN_VERSION = 1;
 export interface GespeichertesBild {
   id: string;
   dateiname: string;
-  originalPfad: string | null;
+  /** nur in Daten aus 0.1.0 vorhanden, wird ignoriert und nicht mehr geschrieben */
+  originalPfad?: string | null;
   exportBasisname: string;
   format: "jpeg" | "png";
   aufnahmezeit: string | null;
@@ -34,6 +35,9 @@ export interface GespeichertesBild {
   notiz: string;
   annotationen: Annotation[];
   vaultPfad: string | null;
+  /** Pixelmasse des Originals (fuer Platzhalter ohne Vault-Datei), ab 0.1.1 */
+  breite?: number;
+  hoehe?: number;
 }
 
 export interface Projektdaten {

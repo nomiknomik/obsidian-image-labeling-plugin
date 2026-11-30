@@ -20,7 +20,8 @@ photos, usable for any images.
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
 - Re-open a saved block later and keep editing: annotation data is stored compressed in a
-  hidden `%%…%%` comment around the block.
+  hidden `%%…%%` comment around the block. To edit annotations again, drop the original
+  photos onto the editor (matched by file name).
 
 Output per image:
 
@@ -36,8 +37,8 @@ Free note.
 ## Privacy and disclosures
 
 - **No network access**, no telemetry.
-- **Files outside the vault:** the plugin reads only the images you select. To allow re-opening,
-  their local file paths are stored in the note (can be turned off in the settings).
+- **Files outside the vault:** the plugin reads only the images you pick in the file dialog or
+  drag into it. It does not access the file system directly and stores no local file paths.
 - Saved images are re-encoded: annotations are burned in, EXIF data (camera, time, GPS) is
   removed. Originals are never modified.
 - Desktop only.

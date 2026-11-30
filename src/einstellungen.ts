@@ -12,7 +12,6 @@ export interface PluginEinstellungen {
   projektdatenInNotiz: boolean;
   maxKante: number;
   qualitaet: number;
-  letzterQuellordner: string;
   ui: UiEinstellungen;
 }
 
@@ -24,7 +23,6 @@ export const STANDARD_EINSTELLUNGEN: PluginEinstellungen = {
   projektdatenInNotiz: true,
   maxKante: 0,
   qualitaet: 0.92,
-  letzterQuellordner: "",
   ui: { ...UI_EINSTELLUNGEN_STANDARD },
 };
 
@@ -36,7 +34,7 @@ const TEXTE = {
   neueNotizOrdner: ["Ordner für neue Notizen", "Leer = Obsidians Ort für neue Notizen."],
   neueNotizName: ["Name neuer Notizen", "Platzhalter: {{datum}} (Datum im Dateinamen der Bilder), {{name}} (eigener Dateiname bzw. Präfix, sonst „OP-Bilder“)."],
   vorlagePfad: ["Vorlage für neue Notizen", "Markdown-Datei im Vault. {{bilder}} wird durch den Bilderblock ersetzt (fehlt der Platzhalter, wird der Block angehängt), außerdem {{datum}} und {{name}}. Leer = Notiz enthält nur den Bilderblock."],
-  projektdatenInNotiz: ["Projektdaten in der Notiz speichern", "Speichert Annotationen, Titel, Notizen und die Pfade der Originalbilder komprimiert in einem unsichtbaren Kommentar (%%…%%) um den Bilderblock. Damit lässt sich die Notiz später wieder öffnen und weiterbearbeiten."],
+  projektdatenInNotiz: ["Projektdaten in der Notiz speichern", "Speichert Annotationen, Titel und Notizen komprimiert in einem unsichtbaren Kommentar (%%…%%) um den Bilderblock. Damit lässt sich die Notiz später wieder öffnen und weiterbearbeiten."],
   maxKante: ["Lange Kante", "Vorgabe für neue Projekte."],
   qualitaet: ["JPEG-Qualität", "Vorgabe für neue Projekte."],
 } as const;

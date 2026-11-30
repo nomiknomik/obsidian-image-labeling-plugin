@@ -9,6 +9,11 @@ Hinweise aus dem automatischen Review des Community-Verzeichnisses umgesetzt:
   `document.createElement`, CSS ohne `!important`.
 - `builtin-modules` durch `node:module` ersetzt; Mindestversion Obsidian 1.5.7.
 - Releases enthalten Release-Notizen aus diesem Changelog.
+- Kein direkter Dateisystem-Zugriff mehr (kein Node-`fs`, kein Electron): Bilder kommen nur über
+  Dateidialog oder Drag&Drop. In der Notiz werden keine lokalen Pfade mehr gespeichert. Beim
+  Wiederöffnen werden die Originale per Drag&Drop oder „Originale suchen…“ über den Dateinamen
+  zugeordnet; bis dahin zeigt der Editor die gespeicherten Bilder (Annotationen gesperrt).
+  Abgewählte, nie gespeicherte Bilder bleiben als Platzhalter erhalten.
 
 ## 0.1.0 – 2026-11-30
 
