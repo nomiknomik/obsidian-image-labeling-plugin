@@ -1,0 +1,117 @@
+/* OP-Bild-Labeling - nutzt Obsidians Theme-Variablen (hell + dunkel). */
+
+.opbl-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 !important;
+  overflow: hidden;
+  outline: none;
+  font-size: var(--font-ui-small);
+}
+.opbl-root button { font-size: var(--font-ui-small); }
+
+.opbl-kopf {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.opbl-fuellung { flex: 1; }
+.opbl-status { color: var(--text-warning); }
+.opbl-ziel, .opbl-version, .opbl-dim { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.opbl-warnung { color: var(--text-warning); }
+
+.opbl-haupt { display: flex; flex: 1 1 auto; min-height: 0; }
+
+.opbl-filmstreifen {
+  width: 160px; flex: 0 0 160px;
+  overflow-y: auto; padding: 8px;
+  display: flex; flex-direction: column; gap: 8px;
+  border-right: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.opbl-filmstreifen.opbl-drop-aktiv { outline: 2px dashed var(--interactive-accent); outline-offset: -4px; }
+.opbl-sortier-leiste { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.opbl-sortier-leiste select { width: 100%; }
+.opbl-film-leer { color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; padding: 20px 6px; }
+
+.opbl-miniatur {
+  border: 2px solid transparent; border-radius: 5px;
+  background: var(--background-primary);
+  cursor: grab; user-select: none; touch-action: none;
+}
+.opbl-miniatur.is-active { border-color: var(--interactive-accent); }
+.opbl-miniatur.opbl-wird-gezogen { opacity: 0.35; }
+.opbl-miniatur.opbl-abgewaehlt img { opacity: 0.3; }
+.opbl-miniatur img {
+  display: block; width: 100%; height: 92px; object-fit: cover;
+  border-radius: 3px 3px 0 0; -webkit-user-drag: none; pointer-events: none;
+}
+.opbl-miniatur-zeile { display: flex; align-items: center; gap: 5px; padding: 3px 5px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.opbl-miniatur-zeile input[type=checkbox] { margin: 0; }
+.opbl-miniatur-index { flex: 1; }
+.opbl-einfuege-luecke { height: 3px; background: var(--interactive-accent); border-radius: 2px; margin: -4px 0; }
+
+.opbl-editor { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+.opbl-ansicht-leiste {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 5px 12px; color: var(--text-muted);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.opbl-breite-wert { min-width: 52px; }
+.opbl-canvas-wrapper { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; background: var(--background-primary-alt); }
+/* Canvas-Pixelgroesse = Darstellungsgroesse (nicht per CSS stauchen, sonst
+   stimmen Trefferpruefung und Massstaebe nicht). Ueberschuss wird gescrollt. */
+.opbl-canvas { display: block; margin: 16px auto; touch-action: none; cursor: crosshair; max-width: none !important; }
+.opbl-canvas.opbl-werkzeug-auswahl { cursor: default; }
+.opbl-leer-hinweis {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  color: var(--text-muted); text-align: center; pointer-events: none;
+}
+
+.opbl-werkzeugleiste {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 12px;
+  border-top: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.opbl-wz-btn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.opbl-trenner { width: 1px; align-self: stretch; background: var(--background-modifier-border); margin: 0 2px; }
+.opbl-swatches { display: inline-flex; gap: 6px; }
+.opbl-swatch { width: 22px !important; height: 22px; min-width: 22px; padding: 0 !important; border-radius: 50% !important; border: 2px solid var(--background-modifier-border) !important; box-shadow: none !important; }
+.opbl-farbe-0 { background: #5A5A5A !important; }
+.opbl-farbe-1 { background: #FFFFFF !important; }
+.opbl-farbe-2 { background: #FFB067 !important; }
+.opbl-farbe-3 { background: #4EA1FF !important; }
+.opbl-swatch.is-active { border-color: var(--text-normal) !important; box-shadow: 0 0 0 2px var(--interactive-accent) !important; }
+.opbl-groesse { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
+.opbl-groesse input { width: 90px; }
+
+.opbl-felder { display: flex; gap: 12px; padding: 8px 12px; align-items: flex-start; flex-wrap: wrap; }
+.opbl-feld-gruppe { display: flex; flex-direction: column; gap: 3px; }
+.opbl-feld-gruppe label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.opbl-feld-gruppe input[type=text] { width: 240px; }
+.opbl-feld-gruppe textarea { width: 300px; height: 46px; resize: vertical; }
+.opbl-fussnoten-gruppe { flex: 1; min-width: 160px; }
+.opbl-fussnoten { color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.5; }
+.opbl-fussnoten ol { margin: 0; padding-left: 18px; }
+
+.opbl-ausgabe {
+  display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap;
+  padding: 8px 12px;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.opbl-export-optionen { display: grid; grid-template-columns: auto auto; gap: 6px 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.opbl-export-optionen label { display: flex; flex-direction: column; gap: 2px; }
+.opbl-export-optionen input[type=text] { width: 140px; }
+.opbl-namens-vorschau { grid-column: 1 / -1; font-family: var(--font-monospace); word-break: break-all; }
+.opbl-markdown-bereich { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+.opbl-markdown { width: 100%; height: 84px; resize: vertical; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
+.opbl-knopfreihe { display: flex; gap: 8px; align-items: center; }
+.opbl-speichern { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
+.opbl-speichern-titel { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+.opbl-dialog-eingabe { width: 100%; margin-bottom: 8px; }

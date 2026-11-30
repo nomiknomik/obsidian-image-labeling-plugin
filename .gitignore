@@ -1,0 +1,18 @@
+node_modules/
+main.js
+tests/integration/out/
+*.zip
+
+# Datenschutz: keine Bilder ausser synthetischen Test-Fixtures und Doku-Screenshots
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.tif
+*.tiff
+*.bmp
+*.webp
+*.dcm
+!tests/fixtures/*
+!docs/screenshots/*

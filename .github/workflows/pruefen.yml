@@ -1,0 +1,21 @@
+# Bei jedem Push/PR: Datenschutz-Pruefung (keine echten Bilder), Build, Tests.
+name: Pruefen
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Datenschutz-Pruefung
+        run: node werkzeuge/datenschutz-check.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
