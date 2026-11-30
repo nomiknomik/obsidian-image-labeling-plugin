@@ -185,7 +185,7 @@ export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number)
       zielHoehe = Math.round(b.hoehe * faktor);
     }
   }
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = zielBreite;
   canvas.height = zielHoehe;
   const ctx = canvas.getContext("2d");

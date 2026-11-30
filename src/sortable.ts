@@ -13,7 +13,7 @@ export function sortierbarMachen(
 
   container.addEventListener("pointerdown", (ev: PointerEvent) => {
     const ziel = ev.target as HTMLElement;
-    const item = ziel.closest(".opbl-miniatur") as HTMLElement | null;
+    const item = ziel.closest<HTMLElement>(".opbl-miniatur");
     if (!item || ziel.closest("input") || ev.button !== 0) return;
     const quelle = elemente().indexOf(item);
     if (quelle === -1) return;

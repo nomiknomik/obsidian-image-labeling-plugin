@@ -219,7 +219,7 @@ export class OpBildView extends ItemView {
     this.el.mdHinweis = mdKnoepfe.createSpan({ cls: "opbl-dim" });
 
     const sp = ausgabe.createDiv("opbl-speichern");
-    sp.createEl("div", { cls: "opbl-speichern-titel", text: "Speichern in den Vault" });
+    sp.createDiv({ cls: "opbl-speichern-titel", text: "Speichern in den Vault" });
     const btnUrsprung = sp.createEl("button", { cls: "mod-cta" });
     btnUrsprung.onclick = () => this.speichernNach("ursprung");
     const btnNeueNotiz = sp.createEl("button", { text: "Als neue Notiz" });
@@ -251,7 +251,7 @@ export class OpBildView extends ItemView {
         const pfad = pfadVonDatei(f);
         neue.push(await bildAusDatei(f, this.state.neueBildId(), this.urls, pfad));
         if (pfad) this.plugin.einstellungen.letzterQuellordner = ordnerVonPfad(pfad);
-      } catch (e) {
+      } catch {
         new Notice(`„${f.name}“ konnte nicht gelesen werden.`);
       }
     }
@@ -274,7 +274,7 @@ export class OpBildView extends ItemView {
         b.originalPfad = neu.originalPfad;
         b.originalFehlt = false;
         zugeordnet++;
-      } catch (e) { /* ungueltige Datei - ueberspringen */ }
+      } catch { /* ungueltige Datei - ueberspringen */ }
     }
     const rest = this.state.bilder.filter(b => b.originalFehlt).length;
     new Notice(`${zugeordnet} Original(e) zugeordnet` + (rest ? `, ${rest} fehlen noch.` : "."));
@@ -521,8 +521,8 @@ export class OpBildView extends ItemView {
     const titel = this.el.titel as HTMLInputElement;
     const notiz = this.el.notiz as HTMLTextAreaElement;
     titel.disabled = notiz.disabled = !b;
-    if (document.activeElement !== titel) titel.value = b ? b.titel : "";
-    if (document.activeElement !== notiz) notiz.value = b ? b.notiz : "";
+    if (activeDocument.activeElement !== titel) titel.value = b ? b.titel : "";
+    if (activeDocument.activeElement !== notiz) notiz.value = b ? b.notiz : "";
     const fn = this.el.fussnoten;
     fn.empty();
     if (!b) return;
@@ -540,7 +540,7 @@ export class OpBildView extends ItemView {
     });
     this.el.swatches.querySelectorAll<HTMLElement>(".opbl-swatch").forEach(s => s.toggleClass("is-active", s.dataset.farbe === this.state.farbe));
     const g = this.el.groesse as HTMLInputElement;
-    if (document.activeElement !== g) g.value = String(this.state.neueGroesse);
+    if (activeDocument.activeElement !== g) g.value = String(this.state.neueGroesse);
     (this.el.btnLoeschen as HTMLButtonElement).disabled = !this.state.auswahlAnnotationId;
     (this.el.btnUndo as HTMLButtonElement).disabled = this.state.undoStack.length === 0;
     (this.el.btnRedo as HTMLButtonElement).disabled = this.state.redoStack.length === 0;
@@ -558,7 +558,7 @@ export class OpBildView extends ItemView {
     const o = this.state.exportOptionen;
     const setze = (el: HTMLElement, wert: string) => {
       const i = el as HTMLInputElement;
-      if (document.activeElement !== i && i.value !== wert) i.value = wert;
+      if (activeDocument.activeElement !== i && i.value !== wert) i.value = wert;
     };
     setze(this.el.sortierung, this.state.sortierModus);
     setze(this.el.maxKante, String(o.maxKante || 0));
@@ -600,7 +600,7 @@ export class OpBildView extends ItemView {
         const ende = aktiverPfeil ? trefferPfeilEndpunkt(aktiverPfeil, pos) : null;
         if (aktiverPfeil && ende) {
           s.beginneZiehGeste();
-          bewegt = { annotation: aktiverPfeil, modus: ende, orig: JSON.parse(JSON.stringify(aktiverPfeil)) };
+          bewegt = { annotation: aktiverPfeil, modus: ende, orig: structuredClone(aktiverPfeil) };
           return;
         }
         const treffer = [...b.annotationen].reverse().find(a => trefferAnnotation(a, pos));
@@ -609,7 +609,7 @@ export class OpBildView extends ItemView {
           s.neueGroesse = treffer.typ === "pfeil" ? treffer.staerke ?? 1 : treffer.groesse ?? 1;
           s.annotationAuswaehlen(treffer.id);
           s.beginneZiehGeste();
-          bewegt = { annotation: treffer, modus: "ganz", startPos: pos, orig: JSON.parse(JSON.stringify(treffer)) };
+          bewegt = { annotation: treffer, modus: "ganz", startPos: pos, orig: structuredClone(treffer) };
         } else {
           s.annotationAuswaehlen(null);
         }
@@ -643,13 +643,15 @@ export class OpBildView extends ItemView {
       if (bewegt) {
         const { modus, orig } = bewegt;
         let akt: Partial<Annotation>;
-        if (modus === "von" || modus === "nach") akt = { [modus]: pos } as Partial<Annotation>;
+        if (modus === "von") akt = { von: pos };
+        else if (modus === "nach") akt = { nach: pos };
         else {
-          const dx = pos[0] - (bewegt.startPos as Punkt)[0];
-          const dy = pos[1] - (bewegt.startPos as Punkt)[1];
+          const start: Punkt = bewegt.startPos ?? pos;
+          const dx = pos[0] - start[0];
+          const dy = pos[1] - start[1];
           akt = orig.typ === "pfeil"
-            ? { von: [orig.von[0] + dx, orig.von[1] + dy], nach: [orig.nach[0] + dx, orig.nach[1] + dy] } as Partial<Annotation>
-            : { pos: [orig.pos[0] + dx, orig.pos[1] + dy] } as Partial<Annotation>;
+            ? { von: [orig.von[0] + dx, orig.von[1] + dy], nach: [orig.nach[0] + dx, orig.nach[1] + dy] }
+            : { pos: [orig.pos[0] + dx, orig.pos[1] + dy] };
         }
         this.state.annotationAktualisieren(b.id, bewegt.annotation.id, akt);
         return;

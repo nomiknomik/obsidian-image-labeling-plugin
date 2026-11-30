@@ -36,7 +36,7 @@ export function bestaetigen(app: App, titel: string, text: string, knopf = "OK")
         this.contentEl.createEl("p", { text });
         new Setting(this.contentEl)
           .addButton(b => b.setButtonText("Abbrechen").onClick(() => this.close()))
-          .addButton(b => b.setButtonText(knopf).setWarning().onClick(() => { ok = true; this.close(); }));
+          .addButton(b => b.setButtonText(knopf).then(btn => btn.buttonEl.addClass("mod-warning")).onClick(() => { ok = true; this.close(); }));
       }
       onClose() { this.contentEl.empty(); resolve(ok); }
     })(app);

@@ -1,10 +1,11 @@
 /* OP-Bild-Labeling - nutzt Obsidians Theme-Variablen (hell + dunkel). */
 
-.opbl-root {
+/* Hoehere Spezifitaet statt important-Regeln (Obsidians .view-content hat Padding). */
+.workspace-leaf-content .view-content.opbl-root {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
+  padding: 0;
   overflow: hidden;
   outline: none;
   font-size: var(--font-ui-small);
@@ -63,8 +64,8 @@
 .opbl-canvas-wrapper { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; background: var(--background-primary-alt); }
 /* Canvas-Pixelgroesse = Darstellungsgroesse (nicht per CSS stauchen, sonst
    stimmen Trefferpruefung und Massstaebe nicht). Ueberschuss wird gescrollt. */
-.opbl-canvas { display: block; margin: 16px auto; touch-action: none; cursor: crosshair; max-width: none !important; }
-.opbl-canvas.opbl-werkzeug-auswahl { cursor: default; }
+.opbl-canvas-wrapper canvas.opbl-canvas { display: block; margin: 16px auto; touch-action: none; cursor: crosshair; max-width: none; }
+.opbl-canvas-wrapper canvas.opbl-canvas.opbl-werkzeug-auswahl { cursor: default; }
 .opbl-leer-hinweis {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   color: var(--text-muted); text-align: center; pointer-events: none;
@@ -77,15 +78,15 @@
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
 }
-.opbl-wz-btn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.opbl-werkzeugleiste button.opbl-wz-btn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 .opbl-trenner { width: 1px; align-self: stretch; background: var(--background-modifier-border); margin: 0 2px; }
 .opbl-swatches { display: inline-flex; gap: 6px; }
-.opbl-swatch { width: 22px !important; height: 22px; min-width: 22px; padding: 0 !important; border-radius: 50% !important; border: 2px solid var(--background-modifier-border) !important; box-shadow: none !important; }
-.opbl-farbe-0 { background: #5A5A5A !important; }
-.opbl-farbe-1 { background: #FFFFFF !important; }
-.opbl-farbe-2 { background: #FFB067 !important; }
-.opbl-farbe-3 { background: #4EA1FF !important; }
-.opbl-swatch.is-active { border-color: var(--text-normal) !important; box-shadow: 0 0 0 2px var(--interactive-accent) !important; }
+.opbl-swatches button.opbl-swatch { width: 22px; height: 22px; min-width: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--background-modifier-border); box-shadow: none; }
+.opbl-swatches button.opbl-farbe-0 { background: #5A5A5A; }
+.opbl-swatches button.opbl-farbe-1 { background: #FFFFFF; }
+.opbl-swatches button.opbl-farbe-2 { background: #FFB067; }
+.opbl-swatches button.opbl-farbe-3 { background: #4EA1FF; }
+.opbl-swatches button.opbl-swatch.is-active { border-color: var(--text-normal); box-shadow: 0 0 0 2px var(--interactive-accent); }
 .opbl-groesse { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
 .opbl-groesse input { width: 90px; }
 

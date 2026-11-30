@@ -7,7 +7,7 @@ export async function liesAufnahmezeit(blob: Blob): Promise<string | null> {
   try {
     const kopf = await blob.slice(0, 131072).arrayBuffer();
     return liesAufnahmezeitAusPuffer(kopf);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -28,7 +28,7 @@ export function liesAufnahmezeitAusPuffer(kopf: ArrayBuffer): string | null {
       if (marker === 0xffda) break; // Bilddaten beginnen
       offset += 2 + laenge;
     }
-  } catch (e) {
+  } catch {
     // Datei zu kurz, kein gueltiges JPEG o.ae. -> Fallback beim Aufrufer
   }
   return null;

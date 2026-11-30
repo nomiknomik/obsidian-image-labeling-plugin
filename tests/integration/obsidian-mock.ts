@@ -27,6 +27,9 @@ P.show = function () { this.style.display = ""; };
 P.toggle = function (v: boolean) { this.style.display = v ? "" : "none"; };
 
 const w = window as any;
+// Obsidian-Globals
+w.activeDocument = document;
+w.createEl = (tag: string, o?: any) => opts(document.createElement(tag), o);
 w.__notices = [] as string[];
 
 export function addIcon() {}
@@ -100,7 +103,7 @@ class Workspace {
   getActiveViewOfType(t: any) { return this.aktiv instanceof t ? this.aktiv : null; }
   getLeavesOfType(t: string) { return this.blaetter.filter(l => (t === "markdown" ? l.view instanceof MarkdownView : l.view?.getViewType?.() === t)); }
   getLeaf() { const l = new WorkspaceLeaf(this.app); this.blaetter.push(l); return l; }
-  revealLeaf() {}
+  async revealLeaf() {}
 }
 
 export class App { vault = new Vault(); workspace = new Workspace(this); fileManager = new FileManager(this); }
@@ -148,7 +151,7 @@ export class Setting {
   constructor(container: HTMLElement) { this.settingEl = (container as any).createDiv("setting-item"); }
   addButton(cb: (b: any) => void) {
     const el = (this.settingEl as any).createEl("button");
-    const b: any = { setButtonText: (t: string) => { el.textContent = t; return b; }, setCta: () => b, setWarning: () => b, onClick: (f: any) => { el.onclick = f; return b; } };
+    const b: any = { buttonEl: el, setButtonText: (t: string) => { el.textContent = t; return b; }, setCta: () => b, then: (f: any) => { f(b); return b; }, onClick: (f: any) => { el.onclick = f; return b; } };
     cb(b); return this;
   }
   setName() { return this; } setDesc() { return this; } setHeading() { return this; }

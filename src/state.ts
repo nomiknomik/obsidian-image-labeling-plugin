@@ -313,7 +313,7 @@ export class ProjektState {
   }
 
   private kopieZustand(): UndoZustand {
-    return this.bilder.map(b => ({ id: b.id, annotationen: JSON.parse(JSON.stringify(b.annotationen)) }));
+    return this.bilder.map(b => ({ id: b.id, annotationen: structuredClone(b.annotationen) }));
   }
 
   snapshot(): void {

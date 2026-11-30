@@ -62,11 +62,11 @@ export default class OpBildLabelingPlugin extends Plugin {
   }
 
   async einstellungenLaden(): Promise<void> {
-    const gespeichert = (await this.loadData()) || {};
+    const gespeichert = ((await this.loadData()) ?? {}) as Partial<PluginEinstellungen>;
     this.einstellungen = {
       ...STANDARD_EINSTELLUNGEN,
       ...gespeichert,
-      ui: { ...UI_EINSTELLUNGEN_STANDARD, ...(gespeichert.ui || {}) },
+      ui: { ...UI_EINSTELLUNGEN_STANDARD, ...(gespeichert.ui ?? {}) },
     };
   }
 
@@ -93,7 +93,7 @@ export default class OpBildLabelingPlugin extends Plugin {
     const vorhanden = this.app.workspace.getLeavesOfType(VIEW_TYP)[0];
     const leaf = vorhanden || this.app.workspace.getLeaf("tab");
     if (!vorhanden) await leaf.setViewState({ type: VIEW_TYP, active: true });
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
     return leaf.view as OpBildView;
   }
 

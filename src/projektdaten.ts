@@ -85,7 +85,7 @@ export async function kodieren(daten: Projektdaten): Promise<string> {
 
 export async function dekodieren(b64: string): Promise<Projektdaten> {
   const bytes = await durchStream(base64ZuBytes(b64), new DecompressionStream("deflate-raw"));
-  const daten = JSON.parse(new TextDecoder().decode(bytes));
+  const daten = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Projektdaten> | null;
   if (!daten || !Array.isArray(daten.bilder) || typeof daten.projektId !== "string") {
     throw new Error("Ungueltige Projektdaten");
   }
@@ -108,8 +108,8 @@ export async function bloeckeFinden(text: string): Promise<GefundenerBlock[]> {
     const endMarke = `%%/op-bild-labeling ${projektId}%%`;
     const endIndex = text.indexOf(endMarke, m.index);
     const ende = endIndex === -1 ? m.index + m[0].length : endIndex + endMarke.length;
-    let daten: Projektdaten | null = null;
-    try { daten = await dekodieren(m[3]); } catch (e) { daten = null; }
+    let daten: Projektdaten | null;
+    try { daten = await dekodieren(m[3]); } catch { daten = null; }
     gefunden.push({ projektId, start: m.index, ende, daten, rohDaten: m[3] });
   }
   return gefunden;

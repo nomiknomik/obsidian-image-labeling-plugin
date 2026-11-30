@@ -18,7 +18,7 @@ export function pfadVonDatei(file: File): string | null {
   try {
     const p = electron.webUtils?.getPathForFile(file);
     if (p) return p;
-  } catch (e) { /* aeltere Electron-Version */ }
+  } catch { /* aeltere Electron-Version */ }
   const alt = (file as File & { path?: string }).path;
   return alt || null;
 }
@@ -38,8 +38,8 @@ export async function dateiVonPfad(pfad: string): Promise<File | null> {
     const name = path.basename(pfad);
     const type = formatErkennen({ name }) === "png" ? "image/png" : "image/jpeg";
     const bytes = new Uint8Array(inhalt.buffer, inhalt.byteOffset, inhalt.byteLength);
-    return new File([bytes as BlobPart], name, { type, lastModified: stat.mtimeMs });
-  } catch (e) {
+    return new File([bytes], name, { type, lastModified: stat.mtimeMs });
+  } catch {
     return null;
   }
 }
@@ -62,7 +62,7 @@ export function bildElementLaden(blob: Blob, urls: Set<string>): Promise<HTMLIma
     urls.add(url); // wird beim Schliessen des Tabs bzw. Zuruecksetzen freigegeben
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = e => { URL.revokeObjectURL(url); urls.delete(url); reject(e); };
+    img.onerror = () => { URL.revokeObjectURL(url); urls.delete(url); reject(new Error("Bild konnte nicht geladen werden")); };
     img.src = url;
   });
 }

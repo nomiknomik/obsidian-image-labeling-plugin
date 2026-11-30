@@ -30,6 +30,7 @@ jobs:
       - name: Build plugin
         run: |
           npm ci
+          npm run lint
           npm run build
           npm test
       - name: Version bestimmen
@@ -50,8 +51,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Release-Notizen: Abschnitt dieser Version aus CHANGELOG.md
+          awk -v v="$VERSION" '/^## /{p = ($2 == v)} p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Version $VERSION" > notes.md
           gh release create "$VERSION" \
             --target "$GITHUB_SHA" \
             --title="$VERSION" \
+            --notes-file notes.md \
             --draft \
             main.js manifest.json styles.css
