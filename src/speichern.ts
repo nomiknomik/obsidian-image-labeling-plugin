@@ -229,6 +229,8 @@ export async function speichern(
     if (vorlage === null) inhalt = block + "\n";
     else if (/\{\{(images|bilder)\}\}/.test(vorlage)) inhalt = platzhalterErsetzen(vorlage, werte);
     else inhalt = platzhalterErsetzen(vorlage, werte).replace(/\s*$/, "") + "\n\n" + block + "\n";
+    // The data element is an HTML block: text right after it would be swallowed.
+    inhalt = inhalt.replace(/(op-bild-labeling-daten [^<]*<\/details>)[ \t]*\r?\n(?=[^\r\n])/, "$1\n\n");
     notiz = await app.vault.create(notizPfad, inhalt);
   } else {
     notiz = ziel.datei;
@@ -245,7 +247,7 @@ export async function speichern(
         const cursor = editor.getCursor();
         const zeile = editor.getLine(cursor.line);
         const vorText = cursor.line > 0 || zeile.length > 0 ? "\n\n" : "";
-        editor.replaceRange(vorText + block + "\n\n", cursor); // blank line: text after the callout must not be swallowed by it
+        editor.replaceRange(vorText + block + "\n\n", cursor); // blank line: text after the callout must not be swallowed by the details element
       } else {
         await app.vault.process(notiz, text => (text.replace(/\s*$/, "") ? text.replace(/\s*$/, "") + "\n\n" : "") + block + "\n");
       }

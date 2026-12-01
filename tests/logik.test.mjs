@@ -108,6 +108,29 @@ test("Block replace: blank line after the callout, two blocks, deleted callout",
   assert.equal(m.blockErsetzen(ohneCallout, "cccccccc", "N"), "N\n\nrest");
 });
 
+test("Fixed (vault) names are never handed out again to new images", () => {
+  const s = new m.ProjektState({ ...leer(), sortierModus: "unsortiert" });
+  s.datum = "2026-11-30";
+  s.bilderHinzufuegen([bild("a", "1.jpg", { festerName: "2026-11-30_01.jpg" }), bild("b", "2.jpg", { festerName: "my-name.jpg" })]);
+  s.bilderHinzufuegen([bild("c", "3.jpg")]);
+  const namen = s.bilder.map(b => b.exportname);
+  assert.deepEqual(namen, ["2026-11-30_01.jpg", "my-name.jpg", "2026-11-30_02.jpg"]);
+  s.praefixSetzen("X"); // explicit rename request releases the fixed names
+  assert.ok(s.bilder.every(b => b.exportname.startsWith("2026-11-30_X_")));
+});
+
+test("Project data: 0.2.0 callout, multi-line details and CRLF are still read", async () => {
+  const daten = { v: 2, projektId: "abc12345", datum: null, sortierModus: "exif", export: {}, bilder: [] };
+  const b64 = (await m.blockErzeugen(daten, "x")).match(/op-bild-labeling-daten abc12345 ([A-Za-z0-9+/=]+)</)[1];
+  const callout = `%%op-bild-labeling v2 abc12345%%\nx\n%%/op-bild-labeling abc12345%%\n\n> [!info]- Project data\n> op-bild-labeling-daten abc12345 ${b64}\n`;
+  const mehrzeilig = `%%op-bild-labeling v2 abc12345%%\r\nx\r\n%%/op-bild-labeling abc12345%%\r\n\r\n<details>\r\n<summary>Project data</summary>\r\nop-bild-labeling-daten abc12345 ${b64}\r\n</details>\r\n`;
+  for (const t of [callout, mehrzeilig]) {
+    const g = await m.bloeckeFinden(t);
+    assert.deepEqual(g[0].daten, daten);
+    assert.equal(m.blockErsetzen(t, "abc12345", "NEU").startsWith("NEU"), true);
+  }
+});
+
 test("Numbers are renumbered consecutively after deleting", () => {
   const s = new m.ProjektState(leer());
   s.bilderHinzufuegen([bild("a", "1.jpg")]);

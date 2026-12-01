@@ -9,6 +9,7 @@
   custom file name renames them again, as before.
 - **Deselected images are discarded:** they are no longer stored in the project data and do not
   reappear when a note is reopened (older notes: they are dropped on load).
+- Older annotations (made before opacity existed) keep their previous look when a note is reopened.
 - **Project data** is now stored in a collapsed `<details>` element instead of a callout (which
   some themes colour strongly). Notes with the 0.2.0 callout are still read.
 

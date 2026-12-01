@@ -291,7 +291,6 @@ await check("Reopen: renamed vault files are used, deselected images are discard
   await knopf("As new note").click();
   await page.waitForFunction(() => window.__notices.some(n => n.includes("saved")));
   let t = await notizText("Rename test.md");
-  const daten = await page.evaluate(() => window.__plugin.app.vault.dateien.size);
   // rename the first saved image by hand (Obsidian would also update the link in the note)
   const erste = t.match(/!\[\[([^\]]+)\]\]/)[1];
   await page.evaluate(([alt, neu]) => {
@@ -307,7 +306,6 @@ await check("Reopen: renamed vault files are used, deselected images are discard
   assert.equal(s.bilder[0].exportname, "my-own-name.jpg", "renamed file name is used: " + s.bilder[0].exportname);
   assert.ok(s.bilder[0].vaultPfad.endsWith("my-own-name.jpg"));
   assert.ok((await page.inputValue(".opbl-markdown")).includes("![[my-own-name.jpg]]"), "markdown uses the new name");
-  void daten;
 });
 
 await check("No network access, no runtime errors", async () => {

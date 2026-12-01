@@ -3,14 +3,14 @@
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type OpBildLabelingPlugin from "./main";
 import { ProjektState } from "./state";
-import { zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
+import { deckkraftAlt, zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
 import { erzeugeMarkdown } from "./markdown";
 import { sortierbarMachen } from "./sortable";
 import { bildAusDatei, bildElementLaden, istBildDatei, platzhalterBild } from "./quelle";
 import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge";
-import { bloeckeFinden, GefundenerBlock } from "./projektdaten";
+import { bloeckeFinden, GefundenerBlock, GespeichertesBild } from "./projektdaten";
 import { speichern, Ziel } from "./speichern";
-import { Annotation, Bild, DECKKRAFT_STANDARD, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
+import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
 
 export const VIEW_TYP = "op-bild-labeling-editor";
 
@@ -322,21 +322,36 @@ export class OpBildView extends ItemView {
     const text = await this.app.vault.read(datei);
     const aktuell = (await bloeckeFinden(text)).find(x => x.projektId === daten.projektId);
     const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
-    const embeds = [...innen.matchAll(/!\[\[([^\]|#]+)[^\]]*\]\]/g)].map(m => m[1].trim());
-    const aufgeloest = embeds.map(n => this.app.metadataCache.getFirstLinkpathDest(n, datei.path));
+    const embedDateien: TFile[] = [];
+    for (const m of innen.matchAll(/!\[\[([^\]|#]+)[^\]]*\]\]/g)) {
+      const f = this.app.metadataCache.getFirstLinkpathDest(m[1].trim(), datei.path);
+      if (f instanceof TFile && !embedDateien.includes(f)) embedDateien.push(f);
+    }
 
     // Deselected images were never saved: discard them (and their data).
     const gespeicherte = daten.bilder.filter(g => g.aktiv);
-    const nachEmbeds = aufgeloest.length === gespeicherte.length && aufgeloest.every(f => f instanceof TFile);
+
+    // Match saved entries to the files they have NOW: first by identity (the
+    // saved path still exists and is embedded), then the remaining entries get
+    // the remaining embeds in order - only if the counts agree.
+    const zuordnung = new Map<GespeichertesBild, TFile>();
+    const vergeben = new Set<TFile>();
+    for (const g of gespeicherte) {
+      const alt = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
+      if (alt instanceof TFile && embedDateien.includes(alt) && !vergeben.has(alt)) { zuordnung.set(g, alt); vergeben.add(alt); }
+    }
+    const offen = gespeicherte.filter(g => !zuordnung.has(g));
+    const rest = embedDateien.filter(f => !vergeben.has(f));
+    if (offen.length === rest.length) offen.forEach((g, i) => zuordnung.set(g, rest[i]));
 
     // The saved (burned-in) vault file is shown first. To keep editing the
     // annotations the originals are matched by file name via drag and drop or
     // "Find originals…".
     let fehlendeOriginale = 0, verloren = 0;
-    for (const [index, g] of gespeicherte.entries()) {
+    for (const g of gespeicherte) {
       let img: HTMLImageElement | null = null;
       const alt = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
-      const vf = nachEmbeds ? aufgeloest[index] : (alt instanceof TFile ? alt : null);
+      const vf = zuordnung.get(g) ?? (alt instanceof TFile && !vergeben.has(alt) ? alt : null);
       if (vf instanceof TFile) {
         const bytes = await this.app.vault.readBinary(vf);
         img = await bildElementLaden(new Blob([bytes], { type: /\.png$/i.test(vf.name) ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
@@ -644,7 +659,7 @@ export class OpBildView extends ItemView {
         if (treffer) {
           s.farbe = treffer.farbe;
           s.neueGroesse = treffer.typ === "pfeil" ? treffer.staerke ?? 1 : treffer.groesse ?? 1;
-          s.neueDeckkraft = treffer.deckkraft ?? DECKKRAFT_STANDARD;
+          s.neueDeckkraft = treffer.deckkraft ?? deckkraftAlt(treffer);
           s.annotationAuswaehlen(treffer.id);
           s.beginneZiehGeste();
           bewegt = { annotation: treffer, modus: "ganz", startPos: pos, orig: structuredClone(treffer) };

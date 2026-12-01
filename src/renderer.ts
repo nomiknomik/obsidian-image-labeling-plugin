@@ -3,7 +3,6 @@
 // gezeichnet: Kontur (dunkel), dann Farbe. Massstaebe leiten sich aus der
 // Zielbreite ab (basis = zielbreite / 250).
 
-import { DECKKRAFT_STANDARD } from "./typen";
 import type { Annotation, Bild, Punkt } from "./typen";
 
 type Ctx = CanvasRenderingContext2D;
@@ -20,8 +19,15 @@ export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe:
 // with its own opacity, so outline and fill do not lighten each other.
 let schicht: HTMLCanvasElement | null = null;
 
+// Annotations from before opacity existed have no value: they were drawn
+// opaque (arrows at 0.82) and must keep looking the same.
+export function deckkraftAlt(a: Annotation): number { return a.typ === "pfeil" ? 0.82 : 1; }
+
+// Release the (possibly huge) layer canvas after an export.
+export function schichtFreigeben(): void { if (schicht) { schicht.width = 0; schicht.height = 0; } }
+
 export function zeichneAnnotation(ctx: Ctx, a: Annotation, basis: number, zielBreite: number, zielHoehe: number): void {
-  const deckkraft = Math.min(1, Math.max(0.05, a.deckkraft ?? DECKKRAFT_STANDARD));
+  const deckkraft = Math.min(1, Math.max(0.05, a.deckkraft ?? deckkraftAlt(a)));
   if (deckkraft >= 0.999) { zeichneAnnotationDirekt(ctx, a, basis, zielBreite, zielHoehe); return; }
   if (!schicht) schicht = createEl("canvas");
   if (schicht.width !== zielBreite || schicht.height !== zielHoehe) { schicht.width = zielBreite; schicht.height = zielHoehe; }
@@ -222,6 +228,7 @@ export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number)
   // PNG bleibt verlustfrei, JPEG nutzt den Qualitaetsregler.
   const mime = b.format === "png" ? "image/png" : "image/jpeg";
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mime, qualitaet));
+  schichtFreigeben();
   if (!blob) throw new Error("Image could not be encoded");
   return blob.arrayBuffer();
 }

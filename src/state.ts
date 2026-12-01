@@ -202,14 +202,24 @@ export class ProjektState {
     const stamm = eigenerName || ((this.datum || heutigesDatum()) + (zusatz ? "_" + zusatz : ""));
     const gesamtAktiv = this.bilder.filter(b => b.aktiv).length;
     const stellen = Math.max(2, String(gesamtAktiv).length);
+    // Names kept from the vault (reopened notes) must never be handed out again.
+    const belegt = new Set(this.bilder.filter(b => b.aktiv && b.festerName).map(b => b.festerName));
     let laufendeNummer = 0;
     this.bilder.forEach(b => {
-      if (b.aktiv) laufendeNummer++;
-      // Deselected images are neither saved nor linked; a distinct name keeps
-      // them from colliding with the running numbers of active images.
-      b.exportname = b.aktiv
-        ? b.festerName ?? (stamm + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b))
-        : stamm + "_deselected_" + b.id + endungVon(b);
+      if (!b.aktiv) {
+        // Deselected images are neither saved nor linked; a distinct name keeps
+        // them from colliding with the running numbers of active images.
+        b.exportname = stamm + "_deselected_" + b.id + endungVon(b);
+      } else if (b.festerName) {
+        b.exportname = b.festerName;
+      } else {
+        let name: string;
+        do {
+          laufendeNummer++;
+          name = stamm + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b);
+        } while (belegt.has(name));
+        b.exportname = name;
+      }
     });
   }
 

@@ -62,11 +62,11 @@ export interface GefundenerBlock {
   rohDaten: string;
 }
 
-const CALLOUT_TITEL = "Project data (Image Labeling)";
+const DATEN_TITEL = "Project data (Image Labeling)";
 // Beide Formate: v1 traegt die Daten im Startkommentar, v2 nur die Projekt-ID.
 const START_RE = /%%op-bild-labeling v(\d+) ([a-z0-9]+)(?: ([A-Za-z0-9+/=]+))?%%/g;
 // <details> element (current) or the callout of 0.2.0 (still read).
-const DATEN_ZEILE_RE = /(?:\r?\n)*(?:<details><summary>[^<\n]*<\/summary>op-bild-labeling-daten (?:[a-z0-9]{8} )?([A-Za-z0-9+/=]+)<\/details>|> \[!info\]-[^\n]*\r?\n> op-bild-labeling-daten (?:[a-z0-9]{8} )?([A-Za-z0-9+/=]+))/y;
+const DATEN_ZEILE_RE = /(?:\r?\n)*(?:<details>\s*<summary>[^<]*<\/summary>\s*op-bild-labeling-daten (?:[a-z0-9]{8} )?([A-Za-z0-9+/=]+)\s*<\/details>|> \[!info\]-[^\n]*\r?\n> op-bild-labeling-daten (?:[a-z0-9]{8} )?([A-Za-z0-9+/=]+))/y;
 
 interface Fundstelle { projektId: string; start: number; ende: number; b64: string | null }
 
@@ -133,7 +133,7 @@ export async function blockErzeugen(daten: Projektdaten, markdown: string): Prom
   const b64 = await kodieren(daten);
   const id = daten.projektId;
   return `%%op-bild-labeling v${DATEN_VERSION} ${id}%%\n${markdown.trim()}\n%%/op-bild-labeling ${id}%%\n\n`
-    + `<details><summary>${CALLOUT_TITEL}</summary>op-bild-labeling-daten ${id} ${b64}</details>`;
+    + `<details><summary>${DATEN_TITEL}</summary>op-bild-labeling-daten ${id} ${b64}</details>`;
 }
 
 export async function bloeckeFinden(text: string): Promise<GefundenerBlock[]> {
