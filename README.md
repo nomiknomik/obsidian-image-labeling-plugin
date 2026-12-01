@@ -55,6 +55,10 @@ Community plugins → search “Image Labeling” (after approval). Manual: copy
 [release](https://github.com/nomiknomik/obsidian-image-labeling-plugin/releases) into
 `<vault>/.obsidian/plugins/image-labeling/`.
 
+## Design notes
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the design decisions, data format and open items.
+
 ## Development
 
 ```bash
