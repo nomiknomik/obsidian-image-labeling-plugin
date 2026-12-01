@@ -145,7 +145,7 @@ await check("Arrow: tip at first click, drag tail, double-click reverses; undo/r
 
 await check("Size scales the selected annotation", async () => {
   await canvasKlick(0.7, 0.3); // Stern
-  await page.locator(".opbl-groesse input").fill("2");
+  await page.locator(".opbl-groesse input").first().fill("2");
   const stern = (await st()).bilder[0].annotationen.find(a => a.typ === "stern");
   assert.equal(stern.groesse, 2);
 });
@@ -173,7 +173,7 @@ await check("Save as new note: images in the attachment folder, EXIF removed, bl
   notizPfad = notiz.p;
   assert.equal(notizPfad, `${HEUTE} Images.md`);
   assert.match(notiz.text, /^%%op-bild-labeling v2 [a-z0-9]{8}%%\n##### Situs after mobilization\n!\[\[/);
-  assert.match(notiz.text, /\n%%\/op-bild-labeling [a-z0-9]{8}%%\n\n> \[!info\]- Project data[^\n]*\n> op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+\n$/, "project data collapsed at the very bottom: ");
+  assert.match(notiz.text, /\n%%\/op-bild-labeling [a-z0-9]{8}%%\n\n<details><summary>Project data[^<]*<\/summary>op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+<\/details>\n$/, "project data collapsed at the very bottom: ");
   const exif = await page.evaluate(p => { const b = new Uint8Array(window.__app.vault.dateien.get(p).inhalt); return String.fromCharCode(...b.slice(0, 4000)).includes("Exif"); }, bilder.find(b => b.p.endsWith(".jpg")).p);
   assert.equal(exif, false, "no EXIF in saved JPG");
   const b64 = await page.evaluate(p => { const b = new Uint8Array(window.__app.vault.dateien.get(p).inhalt); let s = ""; b.forEach(x => (s += String.fromCharCode(x))); return btoa(s); }, bilder.find(b => b.p.endsWith(".jpg")).p);
@@ -187,19 +187,19 @@ await check("Reopen from the note: vault images locked, match originals via drag
   assert.equal((await st()).bilder.length, 0);
   await page.evaluate(p => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath(p)), notizPfad);
   const s = await st();
-  assert.equal(s.bilder.length, 4);
+  assert.equal(s.bilder.length, 3, "the deselected image is discarded");
   assert.equal(s.projektId, vorher.projektId);
   assert.equal(s.ziel, notizPfad);
   assert.ok(s.bilder.every(b => b.originalFehlt), "without fs: all locked at first");
-  assert.deepEqual(s.bilder.map(b => [b.titel, b.aktiv, b.annotationen.length]), vorher.bilder.map(b => [b.titel, b.aktiv, b.annotationen.length]));
+  assert.deepEqual(s.bilder.map(b => [b.titel, b.aktiv, b.annotationen.length]), vorher.bilder.filter(b => b.aktiv).map(b => [b.titel, b.aktiv, b.annotationen.length]));
   assert.ok(!(await notizText(notizPfad)).includes("/extern/"), "no path in the note");
   assert.ok(await knopf("Update in").isVisible(), "'Update in …' button visible");
   await notices();
-  await ziehen(DATEIEN);
-  await page.waitForFunction(() => window.__notices.some(n => n.includes("4 original(s) matched")));
+  await ziehen(s.bilder.map(b => b.dateiname));
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("3 original(s) matched")));
   const s2 = await st();
   assert.ok(s2.bilder.every(b => !b.originalFehlt), "all matched");
-  assert.equal(s2.bilder.length, 4, "no duplicates from drag and drop");
+  assert.equal(s2.bilder.length, 3, "no duplicates from drag and drop");
 });
 
 await check("Save again with a custom file name: files renamed, no duplicate, block replaced", async () => {
@@ -222,7 +222,7 @@ await check("Original missing: image shown from the vault, locked, not overwritt
   const s0 = await st();
   await notices();
   await ziehen(s0.bilder.slice(1).map(b => b.dateiname));
-  await page.waitForFunction(() => window.__notices.some(n => n.includes("3 original(s) matched, 1 still missing")));
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("2 original(s) matched, 1 still missing")));
   await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
   const s = await st();
   assert.equal(s.bilder[0].originalFehlt, true);
@@ -274,7 +274,40 @@ await check("Insert into an existing note: current note (cursor) and chosen note
   await page.evaluate(() => window.__suggest.waehle(window.__suggest.liste.findIndex(f => f.path === "Surgery report.md")));
   await page.waitForFunction(() => window.__notices.some(n => n.includes("saved")));
   const t = await notizText("Surgery report.md");
-  assert.match(t, /^# Surgery report\n\nFindings \.\.\.\n\n%%op-bild-labeling v2 [a-z0-9]+%%\n!\[\[\d{4}-\d{2}-\d{2}_01( \d)?\.jpg\]\]\n%%\/op-bild-labeling [a-z0-9]+%%\n\n> \[!info\]- [^\n]*\n> op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+\n$/);
+  assert.match(t, /^# Surgery report\n\nFindings \.\.\.\n\n%%op-bild-labeling v2 [a-z0-9]+%%\n!\[\[\d{4}-\d{2}-\d{2}_01( \d)?\.jpg\]\]\n%%\/op-bild-labeling [a-z0-9]+%%\n\n<details><summary>[^<]*<\/summary>op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+<\/details>\n$/);
+});
+
+await check("Reopen: renamed vault files are used, deselected images are discarded, default opacity 50%", async () => {
+  await knopf("Reset").click(); await page.locator(".modal button", { hasText: "Discard" }).click();
+  await bilderLaden([path.join(fixtures, "probe-rot.jpg"), path.join(fixtures, "probe-blau.jpg"), path.join(fixtures, "probe-2.jpg")]);
+  await page.waitForFunction(() => document.querySelectorAll(".opbl-miniatur").length === 3);
+  await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
+  await knopf("Star").click(); await canvasKlick(0.5, 0.5);
+  const stern = (await st()).bilder[0].annotationen[0];
+  assert.equal(stern.deckkraft, 0.5, "default opacity 50%");
+  await page.locator(".opbl-miniatur input[type=checkbox]").nth(2).click(); // deselect the third image
+  await page.fill(".opbl-export-optionen label:has-text('Note title') input", "Rename test");
+  await page.evaluate(() => window.__notices.splice(0));
+  await knopf("As new note").click();
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("saved")));
+  let t = await notizText("Rename test.md");
+  const daten = await page.evaluate(() => window.__plugin.app.vault.dateien.size);
+  // rename the first saved image by hand (Obsidian would also update the link in the note)
+  const erste = t.match(/!\[\[([^\]]+)\]\]/)[1];
+  await page.evaluate(([alt, neu]) => {
+    const v = window.__app.vault, e = [...v.dateien.entries()].find(([p]) => p.endsWith("/" + alt));
+    v.dateien.delete(e[0]);
+    const np = e[0].replace(alt, neu); e[1].datei.path = np; e[1].datei.name = neu; v.dateien.set(np, e[1]);
+    const n = v.dateien.get("Rename test.md"); n.inhalt = n.inhalt.split("![[" + alt + "]]").join("![[" + neu + "]]");
+  }, [erste, "my-own-name.jpg"]);
+  await knopf("Reset").click(); await page.locator(".modal button", { hasText: "Discard" }).click();
+  await page.evaluate(() => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath("Rename test.md")));
+  const s = await st();
+  assert.equal(s.bilder.length, 2, "the deselected image is gone, with its data: " + s.bilder.length);
+  assert.equal(s.bilder[0].exportname, "my-own-name.jpg", "renamed file name is used: " + s.bilder[0].exportname);
+  assert.ok(s.bilder[0].vaultPfad.endsWith("my-own-name.jpg"));
+  assert.ok((await page.inputValue(".opbl-markdown")).includes("![[my-own-name.jpg]]"), "markdown uses the new name");
+  void daten;
 });
 
 await check("No network access, no runtime errors", async () => {

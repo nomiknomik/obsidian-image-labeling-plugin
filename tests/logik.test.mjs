@@ -129,7 +129,7 @@ test("Project data: compression, find and replace block", async () => {
   const json = JSON.stringify(daten).length;
   const datenZeile = block.split("\n").pop().length;
   assert.ok(datenZeile < json / 3, `compressed ${datenZeile} vs. JSON ${json}`);
-  assert.ok(block.startsWith("%%op-bild-labeling v2 abc12345%%\n![[a.jpg]]\n%%/op-bild-labeling abc12345%%\n\n> [!info]- "), "block layout");
+  assert.ok(block.startsWith("%%op-bild-labeling v2 abc12345%%\n![[a.jpg]]\n%%/op-bild-labeling abc12345%%\n\n<details><summary>"), "block layout");
   const notiz = `# OP\n\nText davor\n\n${block}\n\nText danach\n`;
   const gef = await m.bloeckeFinden(notiz);
   assert.equal(gef.length, 1);
@@ -138,7 +138,7 @@ test("Project data: compression, find and replace block", async () => {
   assert.equal(neu, "# OP\n\nText davor\n\nNEU\n\nText danach\n");
   assert.equal(m.blockErsetzen(notiz, "anderes1", "X"), null);
   // Format v1 (data in the start comment) is still read and replaced.
-  const v1 = "%%op-bild-labeling v1 abc12345 " + block.split("\n").pop().split(" ").pop() + "%%\nalt\n%%/op-bild-labeling abc12345%%";
+  const v1 = "%%op-bild-labeling v1 abc12345 " + block.match(/op-bild-labeling-daten abc12345 ([A-Za-z0-9+/=]+)</)[1] + "%%\nalt\n%%/op-bild-labeling abc12345%%";
   const g1 = await m.bloeckeFinden("A\n" + v1 + "\nB");
   assert.deepEqual(g1[0].daten, daten);
   assert.equal(m.blockErsetzen("A\n" + v1 + "\nB", "abc12345", "NEU"), "A\nNEU\n\nB");

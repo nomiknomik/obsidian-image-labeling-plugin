@@ -10,7 +10,7 @@ import { bildAusDatei, bildElementLaden, istBildDatei, platzhalterBild } from ".
 import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge";
 import { bloeckeFinden, GefundenerBlock } from "./projektdaten";
 import { speichern, Ziel } from "./speichern";
-import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
+import { Annotation, Bild, DECKKRAFT_STANDARD, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
 
 export const VIEW_TYP = "op-bild-labeling-editor";
 
@@ -160,6 +160,12 @@ export class OpBildView extends ItemView {
     groesse.value = String(this.state.neueGroesse);
     groesse.oninput = () => this.state.groesseSetzen(Number(groesse.value));
     this.el.groesse = groesse;
+    const dLabel = wz.createEl("label", { cls: "opbl-groesse", text: "Opacity " });
+    const deckkraft = dLabel.createEl("input", { type: "range", attr: { min: "10", max: "100", step: "5" } });
+    const deckWert = dLabel.createSpan({ cls: "opbl-dim" });
+    deckkraft.value = String(Math.round(this.state.neueDeckkraft * 100));
+    deckkraft.oninput = () => this.state.deckkraftSetzen(Number(deckkraft.value) / 100);
+    Object.assign(this.el, { deckkraft, deckWert });
     wz.createDiv("opbl-trenner");
     const btnLoeschen = wz.createEl("button", { text: "Delete" });
     btnLoeschen.title = "Delete selected annotation (Del)";
@@ -311,29 +317,43 @@ export class OpBildView extends ItemView {
     s.sortierModus = daten.sortierModus || s.sortierModus;
     s.exportOptionen = { ...s.exportOptionen, ...daten.export };
 
-    // Angezeigt wird zunaechst die gespeicherte (eingebrannte) Vault-Datei.
-    // Zum Weiterbearbeiten der Annotationen werden die Originale per
-    // Drag&Drop oder "Originale suchen…" ueber den Dateinamen zugeordnet.
+    // Current text of the block: the embeds in it tell which vault files the
+    // images have NOW (files may have been renamed by hand since saving).
+    const text = await this.app.vault.read(datei);
+    const aktuell = (await bloeckeFinden(text)).find(x => x.projektId === daten.projektId);
+    const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
+    const embeds = [...innen.matchAll(/!\[\[([^\]|#]+)[^\]]*\]\]/g)].map(m => m[1].trim());
+    const aufgeloest = embeds.map(n => this.app.metadataCache.getFirstLinkpathDest(n, datei.path));
+
+    // Deselected images were never saved: discard them (and their data).
+    const gespeicherte = daten.bilder.filter(g => g.aktiv);
+    const nachEmbeds = aufgeloest.length === gespeicherte.length && aufgeloest.every(f => f instanceof TFile);
+
+    // The saved (burned-in) vault file is shown first. To keep editing the
+    // annotations the originals are matched by file name via drag and drop or
+    // "Find originals…".
     let fehlendeOriginale = 0, verloren = 0;
-    for (const g of daten.bilder) {
+    for (const [index, g] of gespeicherte.entries()) {
       let img: HTMLImageElement | null = null;
-      const vf = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
+      const alt = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
+      const vf = nachEmbeds ? aufgeloest[index] : (alt instanceof TFile ? alt : null);
       if (vf instanceof TFile) {
         const bytes = await this.app.vault.readBinary(vf);
-        img = await bildElementLaden(new Blob([bytes], { type: g.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
+        img = await bildElementLaden(new Blob([bytes], { type: /\.png$/i.test(vf.name) ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
       }
-      // Kein Vault-Bild (abgewaehlt und nie gespeichert, oder geloescht):
-      // Platzhalter behalten, damit Annotationen/Titel nicht verloren gehen.
+      // No vault image (deleted): keep a placeholder so annotations/title are not lost.
       if (!img) {
         img = await platzhalterBild(g.breite ?? 800, g.hoehe ?? 600, g.dateiname, this.urls).catch(() => null);
         if (!img) continue;
-        if (g.aktiv) verloren++;
+        verloren++;
       }
       fehlendeOriginale++;
       const { originalPfad: _alt, ...gespeichert } = g;
       s.bilder.push({
         ...gespeichert,
-        exportname: g.exportBasisname,
+        exportname: vf instanceof TFile ? vf.name : g.exportBasisname,
+        vaultPfad: vf instanceof TFile ? vf.path : null,
+        festerName: vf instanceof TFile ? vf.name : undefined, // keep the vault's current file name
         img, breite: g.breite ?? img.naturalWidth, hoehe: g.hoehe ?? img.naturalHeight,
         originalFehlt: true,
       });
@@ -345,9 +365,6 @@ export class OpBildView extends ItemView {
 
     // Markdown: steht in der Notiz etwas anderes als die automatische
     // Erzeugung (von Hand bearbeitet), wird der Notiztext uebernommen.
-    const text = await this.app.vault.read(datei);
-    const aktuell = (await bloeckeFinden(text)).find(b => b.projektId === daten.projektId);
-    const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
     const generiert = erzeugeMarkdown(s.bilder, this.plugin.einstellungen.markdownVorlage);
     // Compare without embed file names: notes saved by 0.1.x contain the old
     // names, which would wrongly count as hand-editing.
@@ -365,7 +382,7 @@ export class OpBildView extends ItemView {
   }
 
   // Text between the start comment line and the end comment line
-  // (the collapsed data callout after the end comment is not part of it).
+  // (the collapsed data element after the end comment is not part of it).
   private blockInhalt(block: string): string {
     const zeilen = block.split("\n");
     const ende = zeilen.findIndex((z, i) => i > 0 && z.startsWith("%%/op-bild-labeling"));
@@ -556,6 +573,9 @@ export class OpBildView extends ItemView {
     this.el.swatches.querySelectorAll<HTMLElement>(".opbl-swatch").forEach(s => s.toggleClass("is-active", s.dataset.farbe === this.state.farbe));
     const g = this.el.groesse as HTMLInputElement;
     if (activeDocument.activeElement !== g) g.value = String(this.state.neueGroesse);
+    const dk = this.el.deckkraft as HTMLInputElement;
+    if (activeDocument.activeElement !== dk) dk.value = String(Math.round(this.state.neueDeckkraft * 100));
+    this.el.deckWert.setText(Math.round(this.state.neueDeckkraft * 100) + "%");
     (this.el.btnLoeschen as HTMLButtonElement).disabled = !this.state.auswahlAnnotationId;
     (this.el.btnUndo as HTMLButtonElement).disabled = this.state.undoStack.length === 0;
     (this.el.btnRedo as HTMLButtonElement).disabled = this.state.redoStack.length === 0;
@@ -624,6 +644,7 @@ export class OpBildView extends ItemView {
         if (treffer) {
           s.farbe = treffer.farbe;
           s.neueGroesse = treffer.typ === "pfeil" ? treffer.staerke ?? 1 : treffer.groesse ?? 1;
+          s.neueDeckkraft = treffer.deckkraft ?? DECKKRAFT_STANDARD;
           s.annotationAuswaehlen(treffer.id);
           s.beginneZiehGeste();
           bewegt = { annotation: treffer, modus: "ganz", startPos: pos, orig: structuredClone(treffer) };
@@ -637,20 +658,20 @@ export class OpBildView extends ItemView {
         canvas.setPointerCapture(ev.pointerId);
         ziehStart = pos;
         // The arrow tip sits at the first click; dragging pulls out the tail.
-        neueAnnotation = { typ: "pfeil", id: s.neueAnnotationId(), von: pos, nach: pos, farbe: s.farbe, staerke: s.neueGroesse };
+        neueAnnotation = { typ: "pfeil", id: s.neueAnnotationId(), von: pos, nach: pos, farbe: s.farbe, staerke: s.neueGroesse, deckkraft: s.neueDeckkraft };
       } else if (s.werkzeug === "stern" || s.werkzeug === "asterisk") {
         canvas.setPointerCapture(ev.pointerId);
         ziehStart = pos;
-        neueAnnotation = { typ: s.werkzeug, id: s.neueAnnotationId(), pos, farbe: s.farbe, groesse: s.neueGroesse };
+        neueAnnotation = { typ: s.werkzeug, id: s.neueAnnotationId(), pos, farbe: s.farbe, groesse: s.neueGroesse, deckkraft: s.neueDeckkraft };
       } else if (s.werkzeug === "nummer") {
         // Werkzeug bleibt aktiv - mehrere Strukturen hintereinander beschriften.
         const text = await textAbfragen(this.app, "Label of the structure");
         if (text === null) return;
         const anzahl = b.annotationen.filter(a => a.typ === "nummer").length;
-        s.annotationHinzufuegen(b.id, { typ: "nummer", id: s.neueAnnotationId(), pos, nummer: anzahl + 1, farbe: s.farbe, text, groesse: s.neueGroesse });
+        s.annotationHinzufuegen(b.id, { typ: "nummer", id: s.neueAnnotationId(), pos, nummer: anzahl + 1, farbe: s.farbe, text, groesse: s.neueGroesse, deckkraft: s.neueDeckkraft });
       } else if (s.werkzeug === "text") {
         const text = await textAbfragen(this.app, "Text");
-        if (text) s.annotationHinzufuegen(b.id, { typ: "text", id: s.neueAnnotationId(), pos, text, farbe: s.farbe, groesse: s.neueGroesse });
+        if (text) s.annotationHinzufuegen(b.id, { typ: "text", id: s.neueAnnotationId(), pos, text, farbe: s.farbe, groesse: s.neueGroesse, deckkraft: s.neueDeckkraft });
       }
     });
 

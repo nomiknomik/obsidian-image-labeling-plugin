@@ -38,7 +38,7 @@ const TEXTE = {
   neueNotizName: ["Name of new notes", "Used when no note title is entered in the editor. Placeholders: {{date}} (date in the image file names), {{name}} (custom file name or prefix, otherwise \"Images\")."],
   vorlagePfad: ["Template for new notes", "Markdown file in the vault. {{images}} is replaced by the image block (if the placeholder is missing, the block is appended); also {{date}}, {{name}} and {{title}} (note title). Empty = the note contains only the image block."],
   markdownVorlage: ["Markdown template per image", "Layout of the generated Markdown for each image. Placeholders: {{title}}, {{file}}, {{footnotes}} (numbered list from the number markers), {{note}}. Lines whose placeholders are all empty are dropped."],
-  projektdatenInNotiz: ["Save project data in the note", "Stores annotations, titles and notes compressed in a collapsed callout at the very bottom of the image block. This lets you reopen and keep editing the note later."],
+  projektdatenInNotiz: ["Save project data in the note", "Stores annotations, titles and notes compressed in a collapsed element at the very bottom of the image block. This lets you reopen and keep editing the note later."],
   maxKante: ["Long edge", "Default for new projects."],
   qualitaet: ["JPEG quality", "Default for new projects."],
 } as const;

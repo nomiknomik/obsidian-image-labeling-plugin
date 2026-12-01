@@ -19,11 +19,12 @@ photos, usable for any images.
   original names are always replaced. Alternatively a custom name with a running number.
 - Title field for new notes (becomes the note's file name) and an editable Markdown template
   per image in the settings (`{{title}}`, `{{file}}`, `{{footnotes}}`, `{{note}}`).
+- Adjustable opacity per annotation (default 50 %).
 - Hold **Space** to drag elements regardless of the active tool (the cursor turns into a hand).
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
 - Re-open a saved block later and keep editing: annotation data is stored compressed in a
-  collapsed callout at the very bottom of the block. To edit annotations again, drop the original
+  collapsed `<details>` element at the very bottom of the block. To edit annotations again, drop the original
   photos onto the editor (matched by file name).
 
 Output per image:

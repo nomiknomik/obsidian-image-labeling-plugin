@@ -3,6 +3,7 @@
 // gezeichnet: Kontur (dunkel), dann Farbe. Massstaebe leiten sich aus der
 // Zielbreite ab (basis = zielbreite / 250).
 
+import { DECKKRAFT_STANDARD } from "./typen";
 import type { Annotation, Bild, Punkt } from "./typen";
 
 type Ctx = CanvasRenderingContext2D;
@@ -15,7 +16,26 @@ export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe:
   bild.annotationen.forEach(a => zeichneAnnotation(ctx, a, basis, zielBreite, zielHoehe));
 }
 
+// Each annotation is drawn opaque onto a shared layer canvas and then blended
+// with its own opacity, so outline and fill do not lighten each other.
+let schicht: HTMLCanvasElement | null = null;
+
 export function zeichneAnnotation(ctx: Ctx, a: Annotation, basis: number, zielBreite: number, zielHoehe: number): void {
+  const deckkraft = Math.min(1, Math.max(0.05, a.deckkraft ?? DECKKRAFT_STANDARD));
+  if (deckkraft >= 0.999) { zeichneAnnotationDirekt(ctx, a, basis, zielBreite, zielHoehe); return; }
+  if (!schicht) schicht = createEl("canvas");
+  if (schicht.width !== zielBreite || schicht.height !== zielHoehe) { schicht.width = zielBreite; schicht.height = zielHoehe; }
+  const sctx = schicht.getContext("2d");
+  if (!sctx) return;
+  sctx.clearRect(0, 0, zielBreite, zielHoehe);
+  zeichneAnnotationDirekt(sctx, a, basis, zielBreite, zielHoehe);
+  ctx.save();
+  ctx.globalAlpha = deckkraft;
+  ctx.drawImage(schicht, 0, 0);
+  ctx.restore();
+}
+
+function zeichneAnnotationDirekt(ctx: Ctx, a: Annotation, basis: number, zielBreite: number, zielHoehe: number): void {
   const px = (p: Punkt): Punkt => [p[0] * zielBreite, p[1] * zielHoehe];
   if (a.typ === "pfeil") zeichnePfeil(ctx, px(a.von), px(a.nach), basis, a.farbe, a.staerke || 1);
   else if (a.typ === "stern") zeichneStern(ctx, px(a.pos), basis, a.farbe, a.groesse || 1);
@@ -35,9 +55,7 @@ function doppelZeichnen(ctx: Ctx, farbe: string, malFn: (c: Ctx, f: string, istK
   ctx.restore();
 }
 
-// Thin arrow with rounded ends and tip, slightly transparent. Drawn opaque
-// onto a helper canvas first and then blended with alpha, so shaft, head and
-// outline do not lighten each other where they overlap.
+// Thin arrow with rounded ends and tip (opacity is applied by zeichneAnnotation).
 function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: string, staerke: number): void {
   const linienbreite = basis * 0.55 * staerke;
   const laenge = Math.hypot(nach[0] - von[0], nach[1] - von[1]);
@@ -50,40 +68,28 @@ function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: s
   const halbBreite = kopfLaenge * Math.tan(kopfHalbwinkel);
   const p1: Punkt = [basisMitte[0] + halbBreite * Math.cos(senkrecht), basisMitte[1] + halbBreite * Math.sin(senkrecht)];
   const p2: Punkt = [basisMitte[0] - halbBreite * Math.cos(senkrecht), basisMitte[1] - halbBreite * Math.sin(senkrecht)];
-  // Helper canvas only as large as the arrow (bounding box + outline margin).
-  const rand = basis * 3 * staerke + 4;
-  const xs = [von[0], nach[0], p1[0], p2[0]], ys = [von[1], nach[1], p1[1], p2[1]];
-  const ox = Math.floor(Math.min(...xs) - rand), oy = Math.floor(Math.min(...ys) - rand);
-  const hilf = createEl("canvas");
-  hilf.width = Math.max(1, Math.ceil(Math.max(...xs) + rand) - ox);
-  hilf.height = Math.max(1, Math.ceil(Math.max(...ys) + rand) - oy);
-  const c = hilf.getContext("2d");
-  if (!c) return;
-  c.translate(-ox, -oy);
-  c.lineCap = "round";
-  c.lineJoin = "round";
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   const malen = (f: string, zuschlag: number) => {
-    c.strokeStyle = f;
-    c.fillStyle = f;
-    c.lineWidth = linienbreite + zuschlag;
-    c.beginPath();
-    c.moveTo(von[0], von[1]);
-    c.lineTo(basisMitte[0], basisMitte[1]);
-    c.stroke();
-    c.lineWidth = rundung + zuschlag;
-    c.beginPath();
-    c.moveTo(nach[0], nach[1]);
-    c.lineTo(p1[0], p1[1]);
-    c.lineTo(p2[0], p2[1]);
-    c.closePath();
-    c.fill();
-    c.stroke();
+    ctx.strokeStyle = f;
+    ctx.fillStyle = f;
+    ctx.lineWidth = linienbreite + zuschlag;
+    ctx.beginPath();
+    ctx.moveTo(von[0], von[1]);
+    ctx.lineTo(basisMitte[0], basisMitte[1]);
+    ctx.stroke();
+    ctx.lineWidth = rundung + zuschlag;
+    ctx.beginPath();
+    ctx.moveTo(nach[0], nach[1]);
+    ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   };
   malen("rgb(35,35,35)", basis * 0.9 * staerke); // outline
   malen(farbe, 0);
-  ctx.save();
-  ctx.globalAlpha = 0.82;
-  ctx.drawImage(hilf, ox, oy);
   ctx.restore();
 }
 

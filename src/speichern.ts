@@ -27,7 +27,8 @@ export function projektdatenAusState(state: ProjektState): Projektdaten {
     datum: state.datum,
     sortierModus: state.sortierModus,
     export: { ...state.exportOptionen },
-    bilder: state.bilder.map(b => ({
+    // Deselected images are discarded: not saved, so no data about them either.
+    bilder: state.bilder.filter(b => b.aktiv).map(b => ({
       id: b.id,
       dateiname: b.dateiname,
       exportBasisname: b.exportBasisname,

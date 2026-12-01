@@ -8,10 +8,10 @@ export type Punkt = [number, number];
 export type Werkzeug = "auswahl" | "pfeil" | "stern" | "asterisk" | "nummer" | "text";
 export type SortierModus = "exif" | "dateiname" | "dateidatum" | "unsortiert";
 
-export interface PfeilAnnotation { typ: "pfeil"; id: string; von: Punkt; nach: Punkt; farbe: string; staerke: number; }
-export interface PunktAnnotation { typ: "stern" | "asterisk"; id: string; pos: Punkt; farbe: string; groesse: number; }
-export interface NummerAnnotation { typ: "nummer"; id: string; pos: Punkt; nummer: number; text: string; farbe: string; groesse: number; }
-export interface TextAnnotation { typ: "text"; id: string; pos: Punkt; text: string; farbe: string; groesse: number; }
+export interface PfeilAnnotation { typ: "pfeil"; id: string; von: Punkt; nach: Punkt; farbe: string; staerke: number; deckkraft?: number; }
+export interface PunktAnnotation { typ: "stern" | "asterisk"; id: string; pos: Punkt; farbe: string; groesse: number; deckkraft?: number; }
+export interface NummerAnnotation { typ: "nummer"; id: string; pos: Punkt; nummer: number; text: string; farbe: string; groesse: number; deckkraft?: number; }
+export interface TextAnnotation { typ: "text"; id: string; pos: Punkt; text: string; farbe: string; groesse: number; deckkraft?: number; }
 export type Annotation = PfeilAnnotation | PunktAnnotation | NummerAnnotation | TextAnnotation;
 
 export interface Bild {
@@ -38,6 +38,9 @@ export interface Bild {
   // zeigt img die bereits gespeicherte (eingebrannte) Vault-Datei, Annotationen
   // sind gesperrt und die Datei wird beim Speichern nicht neu geschrieben.
   originalFehlt: boolean;
+  // Set when reopening a note: keeps the file name the image has in the vault
+  // (e.g. renamed by hand) until prefix / custom name are changed.
+  festerName?: string;
 }
 
 export interface ExportOptionen {
@@ -52,4 +55,5 @@ export const FARBPALETTE = ["#5A5A5A", "#FFFFFF", "#FFB067", "#4EA1FF"]; // Dunk
 export const FARBNAMEN: Record<string, string> = {
   "#5A5A5A": "Dark grey", "#FFFFFF": "White", "#FFB067": "Orange", "#4EA1FF": "Blue",
 };
+export const DECKKRAFT_STANDARD = 0.5; // opacity of annotations (missing value = default)
 export const EDITOR_BREITE_STANDARD = 700; // Obsidian-Standardbreite fuer Notizen

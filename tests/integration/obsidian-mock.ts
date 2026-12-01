@@ -106,7 +106,15 @@ class Workspace {
   async revealLeaf() {}
 }
 
-export class App { vault = new Vault(); workspace = new Workspace(this); fileManager = new FileManager(this); }
+export class App {
+  vault = new Vault(); workspace = new Workspace(this); fileManager = new FileManager(this);
+  metadataCache = {
+    getFirstLinkpathDest: (n: string) => {
+      for (const [p, e] of this.vault.dateien) if (p === n || p.endsWith("/" + n)) return e.datei;
+      return null;
+    },
+  };
+}
 
 class Komponente {
   registerEvent() {}

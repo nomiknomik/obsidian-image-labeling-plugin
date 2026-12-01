@@ -11,7 +11,7 @@
 // - projektId/datum/zielNotiz fuer das Wiederoeffnen aus einer Notiz.
 
 import {
-  Annotation, Bild, EDITOR_BREITE_STANDARD, ExportOptionen, FARBPALETTE, SortierModus, Werkzeug,
+  Annotation, Bild, DECKKRAFT_STANDARD, EDITOR_BREITE_STANDARD, ExportOptionen, FARBPALETTE, SortierModus, Werkzeug,
 } from "./typen";
 
 const UNDO_TIEFE = 50;
@@ -20,6 +20,7 @@ export interface UiEinstellungen {
   farbe: string;
   werkzeug: Werkzeug;
   neueGroesse: number;
+  neueDeckkraft: number;
   editorBreite: number;
   sortierModus: SortierModus;
 }
@@ -28,6 +29,7 @@ export const UI_EINSTELLUNGEN_STANDARD: UiEinstellungen = {
   farbe: FARBPALETTE[0],
   werkzeug: "auswahl",
   neueGroesse: 1.0,
+  neueDeckkraft: DECKKRAFT_STANDARD,
   editorBreite: EDITOR_BREITE_STANDARD,
   sortierModus: "exif",
 };
@@ -78,6 +80,7 @@ export class ProjektState {
   werkzeug: Werkzeug;
   farbe: string;
   neueGroesse: number;
+  neueDeckkraft: number;
   editorBreite: number;
   sortierModus: SortierModus;
 
@@ -97,13 +100,14 @@ export class ProjektState {
     this.werkzeug = einstellungen.werkzeug;
     this.farbe = FARBPALETTE.includes(einstellungen.farbe) ? einstellungen.farbe : FARBPALETTE[0];
     this.neueGroesse = einstellungen.neueGroesse;
+    this.neueDeckkraft = typeof einstellungen.neueDeckkraft === "number" ? einstellungen.neueDeckkraft : DECKKRAFT_STANDARD;
     this.editorBreite = einstellungen.editorBreite;
     this.sortierModus = einstellungen.sortierModus;
   }
 
   private einstellungenSpeichern(): void {
     this.einstellungenGeaendert({
-      farbe: this.farbe, werkzeug: this.werkzeug, neueGroesse: this.neueGroesse,
+      farbe: this.farbe, werkzeug: this.werkzeug, neueGroesse: this.neueGroesse, neueDeckkraft: this.neueDeckkraft,
       editorBreite: this.editorBreite, sortierModus: this.sortierModus,
     });
   }
@@ -204,14 +208,17 @@ export class ProjektState {
       // Deselected images are neither saved nor linked; a distinct name keeps
       // them from colliding with the running numbers of active images.
       b.exportname = b.aktiv
-        ? stamm + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b)
+        ? b.festerName ?? (stamm + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b))
         : stamm + "_deselected_" + b.id + endungVon(b);
     });
   }
 
-  praefixSetzen(wert: string): void { this.exportOptionen.praefix = wert; this.schmutzig = true; this.aendern(); }
+  praefixSetzen(wert: string): void { this.festeNamenLoesen(); this.exportOptionen.praefix = wert; this.schmutzig = true; this.aendern(); }
+  // Changing prefix / custom name is an explicit request to rename.
+  private festeNamenLoesen(): void { this.bilder.forEach(b => { delete b.festerName; }); }
+
   notizTitelSetzen(wert: string): void { this.exportOptionen.notizTitel = wert; this.schmutzig = true; this.aendern(); }
-  eigenerNameSetzen(wert: string): void { this.exportOptionen.eigenerName = wert; this.schmutzig = true; this.aendern(); }
+  eigenerNameSetzen(wert: string): void { this.festeNamenLoesen(); this.exportOptionen.eigenerName = wert; this.schmutzig = true; this.aendern(); }
 
   sortierModusSetzen(modus: SortierModus): void {
     this.sortierModus = modus;
@@ -288,6 +295,20 @@ export class ProjektState {
     if (ann) {
       this.snapshot();
       if (ann.typ === "pfeil") ann.staerke = g; else ann.groesse = g;
+      this.schmutzig = true;
+    }
+    this.einstellungenSpeichern();
+    this.aendern();
+  }
+
+  // Like size: without a selection the default for new annotations, with a
+  // selection it changes that annotation's opacity.
+  deckkraftSetzen(d: number): void {
+    this.neueDeckkraft = d;
+    const ann = this.aktiveAnnotation();
+    if (ann) {
+      this.snapshot();
+      ann.deckkraft = d;
       this.schmutzig = true;
     }
     this.einstellungenSpeichern();

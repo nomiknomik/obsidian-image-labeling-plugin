@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 – 2026-12-01
+
+- **Opacity** of annotations is adjustable (toolbar slider, per element like colour and size);
+  default 50 %.
+- **Reopening a note** now uses the image file names as they are in the vault right now (found via
+  the embeds in the note), so files you renamed by hand keep their names. Changing prefix or
+  custom file name renames them again, as before.
+- **Deselected images are discarded:** they are no longer stored in the project data and do not
+  reappear when a note is reopened (older notes: they are dropped on load).
+- **Project data** is now stored in a collapsed `<details>` element instead of a callout (which
+  some themes colour strongly). Notes with the 0.2.0 callout are still read.
+
 ## 0.2.0 – 2026-12-01
 
 - **Note title:** new field "Note title (new note)". It becomes the file name of a newly created
