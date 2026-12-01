@@ -349,7 +349,10 @@ export class OpBildView extends ItemView {
     const aktuell = (await bloeckeFinden(text)).find(b => b.projektId === daten.projektId);
     const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
     const generiert = erzeugeMarkdown(s.bilder, this.plugin.einstellungen.markdownVorlage);
-    this.markdownManuell = !!innen && innen.trim() !== generiert.trim();
+    // Compare without embed file names: notes saved by 0.1.x contain the old
+    // names, which would wrongly count as hand-editing.
+    const ohneNamen = (t: string) => t.trim().replace(/!\[\[[^\]]*\]\]/g, "![[]]");
+    this.markdownManuell = !!innen && ohneNamen(innen) !== ohneNamen(generiert);
     if (this.markdownManuell) (this.el.markdown as HTMLTextAreaElement).value = innen;
 
     s.aendern();
@@ -741,7 +744,7 @@ export class OpBildView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", (ev: KeyboardEvent) => {
       const tag = ((ev.target as HTMLElement).tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (ev.code === "Space" && tag !== "button") { ev.preventDefault(); this.leerSetzen(true); return; }
+      if (ev.code === "Space") { ev.preventDefault(); this.leerSetzen(true); return; }
       const mod = ev.ctrlKey || ev.metaKey;
       if (mod && ev.key.toLowerCase() === "z") {
         ev.preventDefault();

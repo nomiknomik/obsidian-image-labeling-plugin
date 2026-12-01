@@ -84,6 +84,30 @@ test("Markdown template: custom layout, empty placeholder lines are dropped", ()
   assert.equal(m.erzeugeMarkdown([{ ...b, titel: "T", notiz: "N" }], "> {{title}}\n![[{{file}}]]\n{{note}}"), "> T\n![[x.jpg]]\nN");
 });
 
+test("Deselected images never share a name with an active image", () => {
+  const s = new m.ProjektState({ ...leer(), sortierModus: "unsortiert" });
+  s.datum = "2026-11-30";
+  s.bilderHinzufuegen([bild("a", "1.jpg"), bild("b", "2.jpg"), bild("c", "3.jpg")]);
+  s.bildAktivToggeln("a");
+  const namen = s.bilder.map(b => b.exportname);
+  assert.equal(new Set(namen).size, 3);
+  assert.deepEqual(s.bilder.filter(b => b.aktiv).map(b => b.exportname), ["2026-11-30_01.jpg", "2026-11-30_02.jpg"]);
+});
+
+test("Block replace: blank line after the callout, two blocks, deleted callout", async () => {
+  const daten = id => ({ v: 2, projektId: id, datum: null, sortierModus: "exif", export: {}, bilder: [] });
+  const b1 = await m.blockErzeugen(daten("aaaaaaaa"), "one");
+  const b2 = await m.blockErzeugen(daten("bbbbbbbb"), "two");
+  const text = `${b1}\n\n${b2}\nAFTER`;
+  const neu = m.blockErsetzen(text, "bbbbbbbb", "NEW");
+  assert.equal(neu, `${b1}\n\nNEW\n\nAFTER`);
+  assert.equal((await m.bloeckeFinden(text)).length, 2);
+  const ohneCallout = "%%op-bild-labeling v2 cccccccc%%\nx\n%%/op-bild-labeling cccccccc%%\nrest";
+  const g = await m.bloeckeFinden(ohneCallout);
+  assert.equal(g[0].daten, null);
+  assert.equal(m.blockErsetzen(ohneCallout, "cccccccc", "N"), "N\n\nrest");
+});
+
 test("Numbers are renumbered consecutively after deleting", () => {
   const s = new m.ProjektState(leer());
   s.bilderHinzufuegen([bild("a", "1.jpg")]);
@@ -99,7 +123,7 @@ test("Project data: compression, find and replace block", async () => {
     export: { maxKante: 0, qualitaet: 0.92, praefix: "", eigenerName: "" },
     bilder: Array.from({ length: 20 }, (_, i) => ({ id: "img_" + i, dateiname: `IMG_${4800 + i}.JPG`, originalPfad: `C:\\Kamera\\DCIM\\IMG_${4800 + i}.JPG`,
       exportBasisname: `IMG_${4800 + i}`, format: "jpeg", aufnahmezeit: "2026-11-30T10:00:00", hatExif: true, lastModifiedMs: 1, importReihenfolge: i,
-      aktiv: true, titel: "Situs nach Mobilisation", notiz: "", annotationen: [{ typ: "pfeil", id: "a_1", von: [0.1, 0.2], nach: [0.3, 0.4], farbe: "#FFFFFF", staerke: 1 }],
+      aktiv: true, titel: "Situs after mobilization", notiz: "", annotationen: [{ typ: "pfeil", id: "a_1", von: [0.1, 0.2], nach: [0.3, 0.4], farbe: "#FFFFFF", staerke: 1 }],
       vaultPfad: `Anhänge/2026-11-30_IMG_${4800 + i}.jpg` })) };
   const block = await m.blockErzeugen(daten, "![[a.jpg]]");
   const json = JSON.stringify(daten).length;
@@ -117,5 +141,5 @@ test("Project data: compression, find and replace block", async () => {
   const v1 = "%%op-bild-labeling v1 abc12345 " + block.split("\n").pop().split(" ").pop() + "%%\nalt\n%%/op-bild-labeling abc12345%%";
   const g1 = await m.bloeckeFinden("A\n" + v1 + "\nB");
   assert.deepEqual(g1[0].daten, daten);
-  assert.equal(m.blockErsetzen("A\n" + v1 + "\nB", "abc12345", "NEU"), "A\nNEU\nB");
+  assert.equal(m.blockErsetzen("A\n" + v1 + "\nB", "abc12345", "NEU"), "A\nNEU\n\nB");
 });

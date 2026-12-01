@@ -173,7 +173,7 @@ await check("Save as new note: images in the attachment folder, EXIF removed, bl
   notizPfad = notiz.p;
   assert.equal(notizPfad, `${HEUTE} Images.md`);
   assert.match(notiz.text, /^%%op-bild-labeling v2 [a-z0-9]{8}%%\n##### Situs after mobilization\n!\[\[/);
-  assert.match(notiz.text, /\n%%\/op-bild-labeling [a-z0-9]{8}%%\n\n> \[!info\]- Project data[^\n]*\n> op-bild-labeling-daten [A-Za-z0-9+/=]+\n$/, "project data collapsed at the very bottom: ");
+  assert.match(notiz.text, /\n%%\/op-bild-labeling [a-z0-9]{8}%%\n\n> \[!info\]- Project data[^\n]*\n> op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+\n$/, "project data collapsed at the very bottom: ");
   const exif = await page.evaluate(p => { const b = new Uint8Array(window.__app.vault.dateien.get(p).inhalt); return String.fromCharCode(...b.slice(0, 4000)).includes("Exif"); }, bilder.find(b => b.p.endsWith(".jpg")).p);
   assert.equal(exif, false, "no EXIF in saved JPG");
   const b64 = await page.evaluate(p => { const b = new Uint8Array(window.__app.vault.dateien.get(p).inhalt); let s = ""; b.forEach(x => (s += String.fromCharCode(x))); return btoa(s); }, bilder.find(b => b.p.endsWith(".jpg")).p);
@@ -274,7 +274,7 @@ await check("Insert into an existing note: current note (cursor) and chosen note
   await page.evaluate(() => window.__suggest.waehle(window.__suggest.liste.findIndex(f => f.path === "Surgery report.md")));
   await page.waitForFunction(() => window.__notices.some(n => n.includes("saved")));
   const t = await notizText("Surgery report.md");
-  assert.match(t, /^# Surgery report\n\nFindings \.\.\.\n\n%%op-bild-labeling v2 [a-z0-9]+%%\n!\[\[\d{4}-\d{2}-\d{2}_01( \d)?\.jpg\]\]\n%%\/op-bild-labeling [a-z0-9]+%%\n\n> \[!info\]- [^\n]*\n> op-bild-labeling-daten [A-Za-z0-9+/=]+\n$/);
+  assert.match(t, /^# Surgery report\n\nFindings \.\.\.\n\n%%op-bild-labeling v2 [a-z0-9]+%%\n!\[\[\d{4}-\d{2}-\d{2}_01( \d)?\.jpg\]\]\n%%\/op-bild-labeling [a-z0-9]+%%\n\n> \[!info\]- [^\n]*\n> op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+\n$/);
 });
 
 await check("No network access, no runtime errors", async () => {

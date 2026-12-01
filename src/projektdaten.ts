@@ -12,7 +12,7 @@
 //   %%/op-bild-labeling <projektId>%%
 //
 //   > [!info]- Projektdaten (Image Labeling)
-//   > op-bild-labeling-daten <base64>
+//   > op-bild-labeling-daten <projektId> <base64>
 //
 // Format v1 (alles im Startkommentar) wird weiter gelesen und beim naechsten
 // Speichern in v2 umgeschrieben.
@@ -66,7 +66,7 @@ export interface GefundenerBlock {
 const CALLOUT_TITEL = "Project data (Image Labeling)";
 // Beide Formate: v1 traegt die Daten im Startkommentar, v2 nur die Projekt-ID.
 const START_RE = /%%op-bild-labeling v(\d+) ([a-z0-9]+)(?: ([A-Za-z0-9+/=]+))?%%/g;
-const DATEN_ZEILE_RE = /\n*> \[!info\]-[^\n]*\n> op-bild-labeling-daten ([A-Za-z0-9+/=]+)/y;
+const DATEN_ZEILE_RE = /(?:\r?\n)*> \[!info\]-[^\n]*\r?\n> op-bild-labeling-daten (?:[a-z0-9]{8} )?([A-Za-z0-9+/=]+)/y;
 
 interface Fundstelle { projektId: string; start: number; ende: number; b64: string | null }
 
@@ -122,7 +122,7 @@ export async function dekodieren(b64: string): Promise<Projektdaten> {
   const bytes = await durchStream(base64ZuBytes(b64), new DecompressionStream("deflate-raw"));
   const daten = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Projektdaten> | null;
   if (!daten || !Array.isArray(daten.bilder) || typeof daten.projektId !== "string") {
-    throw new Error("Ungueltige Projektdaten");
+    throw new Error("Invalid project data");
   }
   return daten as Projektdaten;
 }
@@ -133,7 +133,7 @@ export async function blockErzeugen(daten: Projektdaten, markdown: string): Prom
   const b64 = await kodieren(daten);
   const id = daten.projektId;
   return `%%op-bild-labeling v${DATEN_VERSION} ${id}%%\n${markdown.trim()}\n%%/op-bild-labeling ${id}%%\n\n`
-    + `> [!info]- ${CALLOUT_TITEL}\n> op-bild-labeling-daten ${b64}`;
+    + `> [!info]- ${CALLOUT_TITEL}\n> op-bild-labeling-daten ${id} ${b64}`;
 }
 
 export async function bloeckeFinden(text: string): Promise<GefundenerBlock[]> {
@@ -151,5 +151,9 @@ export async function bloeckeFinden(text: string): Promise<GefundenerBlock[]> {
 export function blockErsetzen(text: string, projektId: string, neuerBlock: string): string | null {
   const f = fundstellen(text).find(x => x.projektId === projektId);
   if (!f) return null;
-  return text.slice(0, f.start) + neuerBlock + text.slice(f.ende);
+  // The block ends in a callout: text directly after it would be swallowed by
+  // the (collapsed) callout, so make sure a blank line follows.
+  let rest = text.slice(f.ende);
+  if (rest.trim() && !/^\r?\n[ \t]*\r?\n/.test(rest)) rest = "\n\n" + rest.replace(/^\r?\n/, "");
+  return text.slice(0, f.start) + neuerBlock + rest;
 }

@@ -17,6 +17,7 @@
   the first click and dragging pulls out the tail.
 - **Save area** scrolls instead of cutting off the lowest button on small windows.
 - The whole user interface, messages, documentation and tests are now in English.
+- Updating an older note renames its image files to the new scheme (links are updated by Obsidian).
 - Placeholders in note name / note template: `{{date}}`, `{{name}}`, `{{title}}`, `{{images}}`
   (the German `{{datum}}` and `{{bilder}}` keep working).
 

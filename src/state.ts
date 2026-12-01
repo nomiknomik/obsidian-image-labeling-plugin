@@ -201,7 +201,11 @@ export class ProjektState {
     let laufendeNummer = 0;
     this.bilder.forEach(b => {
       if (b.aktiv) laufendeNummer++;
-      b.exportname = stamm + "_" + String(Math.max(1, laufendeNummer)).padStart(stellen, "0") + endungVon(b);
+      // Deselected images are neither saved nor linked; a distinct name keeps
+      // them from colliding with the running numbers of active images.
+      b.exportname = b.aktiv
+        ? stamm + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b)
+        : stamm + "_deselected_" + b.id + endungVon(b);
     });
   }
 

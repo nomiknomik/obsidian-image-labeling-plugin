@@ -39,13 +39,9 @@ function doppelZeichnen(ctx: Ctx, farbe: string, malFn: (c: Ctx, f: string, istK
 // onto a helper canvas first and then blended with alpha, so shaft, head and
 // outline do not lighten each other where they overlap.
 function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: string, staerke: number): void {
-  const hilf = createEl("canvas");
-  hilf.width = ctx.canvas.width;
-  hilf.height = ctx.canvas.height;
-  const c = hilf.getContext("2d");
-  if (!c) return;
   const linienbreite = basis * 0.55 * staerke;
-  const kopfLaenge = basis * 4.2 * staerke;
+  const laenge = Math.hypot(nach[0] - von[0], nach[1] - von[1]);
+  const kopfLaenge = Math.min(basis * 4.2 * staerke, laenge); // short arrows: head only
   const kopfHalbwinkel = 0.42;
   const rundung = basis * 0.7 * staerke; // corner rounding of the head
   const winkel = Math.atan2(nach[1] - von[1], nach[0] - von[0]);
@@ -54,6 +50,16 @@ function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: s
   const halbBreite = kopfLaenge * Math.tan(kopfHalbwinkel);
   const p1: Punkt = [basisMitte[0] + halbBreite * Math.cos(senkrecht), basisMitte[1] + halbBreite * Math.sin(senkrecht)];
   const p2: Punkt = [basisMitte[0] - halbBreite * Math.cos(senkrecht), basisMitte[1] - halbBreite * Math.sin(senkrecht)];
+  // Helper canvas only as large as the arrow (bounding box + outline margin).
+  const rand = basis * 3 * staerke + 4;
+  const xs = [von[0], nach[0], p1[0], p2[0]], ys = [von[1], nach[1], p1[1], p2[1]];
+  const ox = Math.floor(Math.min(...xs) - rand), oy = Math.floor(Math.min(...ys) - rand);
+  const hilf = createEl("canvas");
+  hilf.width = Math.max(1, Math.ceil(Math.max(...xs) + rand) - ox);
+  hilf.height = Math.max(1, Math.ceil(Math.max(...ys) + rand) - oy);
+  const c = hilf.getContext("2d");
+  if (!c) return;
+  c.translate(-ox, -oy);
   c.lineCap = "round";
   c.lineJoin = "round";
   const malen = (f: string, zuschlag: number) => {
@@ -77,7 +83,7 @@ function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: s
   malen(farbe, 0);
   ctx.save();
   ctx.globalAlpha = 0.82;
-  ctx.drawImage(hilf, 0, 0);
+  ctx.drawImage(hilf, ox, oy);
   ctx.restore();
 }
 

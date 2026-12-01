@@ -131,7 +131,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
       uebersprungen++;
       continue;
     }
-    fortschritt(`Speichere Bild ${i}/${aktive.length}…`);
+    fortschritt(`Saving image ${i}/${aktive.length}…`);
     const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
     const vorhanden = eigeneDatei(app, b);
     if (vorhanden) {
@@ -151,7 +151,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
 // gemaess "Dateien & Links" selbst erzeugen wuerde.
 function linksAufloesen(app: App, state: ProjektState, markdown: string, notizPfad: string): string {
   let text = markdown;
-  for (const b of state.bilder) {
+  for (const b of state.bilder.filter(x => x.aktiv)) { // deselected images may share a name
     const datei = eigeneDatei(app, b);
     if (!datei) continue;
     let link = app.fileManager.generateMarkdownLink(datei, notizPfad);
@@ -244,7 +244,7 @@ export async function speichern(
         const cursor = editor.getCursor();
         const zeile = editor.getLine(cursor.line);
         const vorText = cursor.line > 0 || zeile.length > 0 ? "\n\n" : "";
-        editor.replaceRange(vorText + block + "\n", cursor);
+        editor.replaceRange(vorText + block + "\n\n", cursor); // blank line: text after the callout must not be swallowed by it
       } else {
         await app.vault.process(notiz, text => (text.replace(/\s*$/, "") ? text.replace(/\s*$/, "") + "\n\n" : "") + block + "\n");
       }
