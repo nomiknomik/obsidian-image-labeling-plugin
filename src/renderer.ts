@@ -219,3 +219,107 @@ export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number)
   if (!blob) throw new Error("Image could not be encoded");
   return blob.arrayBuffer();
 }
+
+
+// ---------------------------------------------------------------------------
+// SVG export (experimental): the clean original (re-encoded, EXIF removed) is
+// embedded as a data URI, the annotations lie on top as separate vector
+// elements (one <g data-opbl="<id>"> each) - so they can be removed or edited
+// later in any SVG editor and the raw pixels are never covered.
+
+function esc(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+const n2 = (v: number) => String(Math.round(v * 100) / 100);
+const KONTUR = "rgb(35,35,35)";
+
+function svgPfeil(von: Punkt, nach: Punkt, basis: number, farbe: string, staerke: number): string {
+  const linienbreite = basis * 0.55 * staerke;
+  const laenge = Math.hypot(nach[0] - von[0], nach[1] - von[1]);
+  const kopfLaenge = Math.min(basis * 4.2 * staerke, laenge);
+  const rundung = basis * 0.7 * staerke;
+  const winkel = Math.atan2(nach[1] - von[1], nach[0] - von[0]);
+  const senkrecht = winkel + Math.PI / 2;
+  const bm: Punkt = [nach[0] - kopfLaenge * Math.cos(winkel), nach[1] - kopfLaenge * Math.sin(winkel)];
+  const hb = kopfLaenge * Math.tan(0.42);
+  const p1: Punkt = [bm[0] + hb * Math.cos(senkrecht), bm[1] + hb * Math.sin(senkrecht)];
+  const p2: Punkt = [bm[0] - hb * Math.cos(senkrecht), bm[1] - hb * Math.sin(senkrecht)];
+  const teil = (f: string, zuschlag: number) =>
+    `<path d="M${n2(von[0])} ${n2(von[1])}L${n2(bm[0])} ${n2(bm[1])}" fill="none" stroke="${f}" stroke-width="${n2(linienbreite + zuschlag)}" stroke-linecap="round"/>`
+    + `<path d="M${n2(nach[0])} ${n2(nach[1])}L${n2(p1[0])} ${n2(p1[1])}L${n2(p2[0])} ${n2(p2[1])}Z" fill="${f}" stroke="${f}" stroke-width="${n2(rundung + zuschlag)}" stroke-linejoin="round"/>`;
+  return `<g opacity="0.82">${teil(KONTUR, basis * 0.9 * staerke)}${teil(farbe, 0)}</g>`;
+}
+
+function svgAnnotation(a: Annotation, basis: number, w: number, h: number): string {
+  const px = (p: Punkt): Punkt => [p[0] * w, p[1] * h];
+  const rahmen = (inhalt: string) => `<g data-opbl="${esc(a.id)}">${inhalt}</g>`;
+  if (a.typ === "pfeil") return rahmen(svgPfeil(px(a.von), px(a.nach), basis, a.farbe, a.staerke || 1));
+  const m = px(a.pos);
+  const g = a.groesse || 1;
+  const kontur = "rgba(35,35,35,0.78)";
+  if (a.typ === "stern") {
+    const r = basis * 6 * g;
+    const pts = (rad: number) => sternPunkte(m, rad).map(p => `${n2(p[0])},${n2(p[1])}`).join(" ");
+    return rahmen(`<polygon points="${pts(r + basis * 1.2)}" fill="${kontur}"/><polygon points="${pts(r)}" fill="${a.farbe}"/>`);
+  }
+  if (a.typ === "asterisk") {
+    const fs = Math.round(basis * 11 * g);
+    const t = (extra: string) => `<text x="${n2(m[0])}" y="${n2(m[1])}" font-family="sans-serif" font-weight="bold" font-size="${fs}" text-anchor="middle" dominant-baseline="central" ${extra}>*</text>`;
+    return rahmen(t(`fill="none" stroke="${kontur}" stroke-width="${n2(basis * 1.4)}" stroke-linejoin="round"`) + t(`fill="${a.farbe}"`));
+  }
+  if (a.typ === "nummer") {
+    const r = basis * 6 * g;
+    return rahmen(`<circle cx="${n2(m[0])}" cy="${n2(m[1])}" r="${n2(r + basis * 1.2)}" fill="${kontur}"/>`
+      + `<circle cx="${n2(m[0])}" cy="${n2(m[1])}" r="${n2(r)}" fill="${a.farbe}"/>`
+      + `<text x="${n2(m[0])}" y="${n2(m[1] + basis * 0.3 * g)}" font-family="sans-serif" font-weight="bold" font-size="${Math.round(basis * 6.6 * g)}" text-anchor="middle" dominant-baseline="central" fill="${kontrastfarbe(a.farbe)}">${a.nummer}</text>`);
+  }
+  if (a.typ !== "text") return "";
+  const fs = Math.round(basis * (a.groesse || 1) * 7);
+  const t = (extra: string) => `<text x="${n2(m[0])}" y="${n2(m[1])}" font-family="sans-serif" font-size="${fs}" dominant-baseline="hanging" ${extra}>${esc(a.text)}</text>`;
+  return rahmen(t(`fill="none" stroke="${kontur}" stroke-width="${n2(basis * (a.groesse || 1) * 1.4)}" stroke-linejoin="round"`) + t(`fill="${a.farbe}"`));
+}
+
+function zielMasse(b: Bild, maxKante: number): [number, number] {
+  let w = b.breite, h = b.hoehe;
+  if (maxKante > 0 && Math.max(w, h) > maxKante) {
+    const f = maxKante / Math.max(w, h);
+    w = Math.round(w * f); h = Math.round(h * f);
+  }
+  return [w, h];
+}
+
+function base64VonBuffer(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+export async function bildAlsSvg(b: Bild, maxKante: number, qualitaet: number): Promise<ArrayBuffer> {
+  const [w, h] = zielMasse(b, maxKante);
+  const canvas = createEl("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas not available");
+  zeichneBild(ctx, b, w, h, false); // clean pixels, no annotations
+  const mime = b.format === "png" ? "image/png" : "image/jpeg";
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mime, qualitaet));
+  if (!blob) throw new Error("Image could not be encoded");
+  const basis = w / 250;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+    + `<image width="${w}" height="${h}" href="data:${mime};base64,${base64VonBuffer(await blob.arrayBuffer())}"/>`
+    + b.annotationen.map(a => svgAnnotation(a, basis, w, h)).join("")
+    + `</svg>`;
+  return new TextEncoder().encode(svg).buffer as ArrayBuffer;
+}
+
+// Reads the embedded original back out of an SVG written by bildAlsSvg.
+export function svgEingebettetesBild(svg: string): Blob | null {
+  const m = /<image[^>]*href="data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)"/.exec(svg);
+  if (!m) return null;
+  const bin = atob(m[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: m[1] });
+}

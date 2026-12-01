@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **SVG format (experimental):** new setting and editor dropdown "Image format". In SVG mode the
+  clean original (re-encoded, EXIF removed) is embedded and the annotations are written as
+  separate vector elements on top, so the raw image is never covered and annotations stay
+  editable. Reopening a note recovers the original from the SVG - no drag and drop needed.
+  Larger files; re-saving re-encodes the embedded image once more.
+
 ## 0.2.0 – 2026-12-01
 
 - **Note title:** new field "Note title (new note)". It becomes the file name of a newly created

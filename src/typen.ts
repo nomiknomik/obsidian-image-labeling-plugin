@@ -45,6 +45,7 @@ export interface ExportOptionen {
   qualitaet: number;  // JPEG 0.7-1.0
   praefix: string;    // zusaetzlicher Praefix hinter dem Datum
   eigenerName: string; // ersetzt Datum + Praefix komplett (Name + laufende Nummer)
+  svg?: boolean;      // experimental: save SVG (clean original embedded + vector annotations on top)
   notizTitel?: string; // Dateiname (= Titel) einer NEUEN Notiz; leer = Namensmuster aus den Einstellungen
 }
 

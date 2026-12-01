@@ -3,7 +3,7 @@
 // current note at the cursor, any chosen note, or the note it came from).
 
 import { App, MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
-import { bildAlsBytes } from "./renderer";
+import { bildAlsBytes, bildAlsSvg } from "./renderer";
 import { heutigesDatum, ProjektState } from "./state";
 import { blockErsetzen, blockErzeugen, DATEN_VERSION, Projektdaten } from "./projektdaten";
 import type { PluginEinstellungen } from "./einstellungen";
@@ -132,7 +132,8 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
       continue;
     }
     fortschritt(`Saving image ${i}/${aktive.length}…`);
-    const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
+    const erzeuge = state.exportOptionen.svg ? bildAlsSvg : bildAlsBytes;
+    const bytes = await erzeuge(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
     const vorhanden = eigeneDatei(app, b);
     if (vorhanden) {
       await app.vault.modifyBinary(vorhanden, bytes);

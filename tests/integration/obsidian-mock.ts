@@ -64,7 +64,10 @@ class Vault {
   async create(p: string, t: string) { return this.neu(p, t); }
   async createBinary(p: string, b: ArrayBuffer) { return this.neu(p, b); }
   async modifyBinary(f: TFile, b: ArrayBuffer) { this.dateien.get(f.path)!.inhalt = b; }
-  async read(f: TFile) { return this.dateien.get(f.path)!.inhalt as string; }
+  async read(f: TFile) {
+    const inhalt = this.dateien.get(f.path)!.inhalt;
+    return typeof inhalt === "string" ? inhalt : new TextDecoder().decode(inhalt as ArrayBuffer);
+  }
   async cachedRead(f: TFile) { return this.read(f); }
   async readBinary(f: TFile) { return this.dateien.get(f.path)!.inhalt as ArrayBuffer; }
   async process(f: TFile, fn: (t: string) => string) { const e = this.dateien.get(f.path)!; e.inhalt = fn(e.inhalt as string); return e.inhalt; }

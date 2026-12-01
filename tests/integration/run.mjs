@@ -277,6 +277,44 @@ await check("Insert into an existing note: current note (cursor) and chosen note
   assert.match(t, /^# Surgery report\n\nFindings \.\.\.\n\n%%op-bild-labeling v2 [a-z0-9]+%%\n!\[\[\d{4}-\d{2}-\d{2}_01( \d)?\.jpg\]\]\n%%\/op-bild-labeling [a-z0-9]+%%\n\n> \[!info\]- [^\n]*\n> op-bild-labeling-daten [a-z0-9]{8} [A-Za-z0-9+/=]+\n$/);
 });
 
+await check("SVG (experimental): clean original + vector annotations, reopen without matching originals", async () => {
+  await knopf("Reset").click(); await page.locator(".modal button", { hasText: "Discard" }).click();
+  await bilderLaden([path.join(fixtures, "probe-rot.jpg")]);
+  await page.waitForFunction(() => document.querySelectorAll(".opbl-miniatur").length === 1);
+  await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
+  await knopf("Arrow").click(); await canvasZiehen(0.3, 0.3, 0.6, 0.5);
+  await knopf("Number").click(); await canvasKlick(0.7, 0.7); await modalEingabe("Structure A");
+  await page.selectOption(".opbl-export-optionen label:has-text('Image format') select", "svg");
+  await page.fill(".opbl-export-optionen label:has-text('Note title') input", "SVG test");
+  await page.evaluate(() => window.__notices.splice(0));
+  await knopf("As new note").click();
+  await page.waitForFunction(() => window.__notices.some(n => n.includes("saved")));
+  const v = await vault();
+  const svgDatei = v.find(d => d.p.endsWith(".svg"));
+  assert.ok(svgDatei, "an .svg file was written: " + v.map(d => d.p));
+  const svgText = await page.evaluate(p => new TextDecoder().decode(window.__app.vault.dateien.get(p).inhalt), svgDatei.p);
+  assert.match(svgText, /<image [^>]*href="data:image\/jpeg;base64,/, "clean original embedded");
+  assert.ok(svgText.includes("data-opbl=") && svgText.includes("<text"), "annotations as separate vector elements");
+  assert.ok(!svgText.includes("Exif"), "no EXIF in the embedded original");
+  writeFileSync(path.join(out, "05-saved.svg"), svgText);
+  const note = v.find(d => d.p === "SVG test.md");
+  assert.ok(note && note.text.includes(".svg]]"), "note embeds the svg: " + (note && note.text.slice(0, 120)));
+  const gerendert = await page.evaluate(svg => new Promise(res => {
+    const img = new Image();
+    img.onload = () => res([img.naturalWidth, img.naturalHeight]);
+    img.onerror = () => res(null);
+    img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  }), svgText);
+  assert.ok(gerendert && gerendert[0] > 0, "browser renders the SVG as an image");
+  await page.screenshot({ path: path.join(out, "04-svg-saved.png") });
+  await knopf("Reset").click(); await page.locator(".modal button", { hasText: "Discard" }).click();
+  await page.evaluate(() => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath("SVG test.md")));
+  const s = await st();
+  assert.equal(s.bilder.length, 1);
+  assert.equal(s.bilder[0].originalFehlt, false, "original recovered from the SVG - no drag and drop needed");
+  assert.equal(s.bilder[0].annotationen.length, 2, "annotations restored from the project data");
+});
+
 await check("No network access, no runtime errors", async () => {
   assert.deepEqual(netz.filter(u => !u.startsWith("blob:") && !u.startsWith("data:")), []);
   assert.deepEqual(konsolenFehler, []);

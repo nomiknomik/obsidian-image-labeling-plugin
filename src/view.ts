@@ -3,7 +3,7 @@
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type OpBildLabelingPlugin from "./main";
 import { ProjektState } from "./state";
-import { zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
+import { svgEingebettetesBild, zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
 import { erzeugeMarkdown } from "./markdown";
 import { sortierbarMachen } from "./sortable";
 import { bildAusDatei, bildElementLaden, istBildDatei, platzhalterBild } from "./quelle";
@@ -41,6 +41,7 @@ export class OpBildView extends ItemView {
     const e = this.plugin.einstellungen;
     this.state = new ProjektState(e.ui, ui => { e.ui = ui; void this.plugin.einstellungenSpeichern(); });
     this.state.exportOptionen.maxKante = e.maxKante;
+    this.state.exportOptionen.svg = e.svgFormat;
     this.state.exportOptionen.qualitaet = e.qualitaet;
     this.aufbauen();
     this.state.beobachten(() => this.neuZeichnen());
@@ -193,6 +194,11 @@ export class OpBildView extends ItemView {
     const maxKante = lk.createEl("select", { cls: "dropdown" });
     [["0", "Original"], ["3000", "3000 px"], ["2000", "2000 px"], ["1600", "1600 px"]].forEach(([v, t]) => maxKante.createEl("option", { value: v, text: t }));
     maxKante.onchange = () => { this.state.exportOptionen.maxKante = Number(maxKante.value); this.state.schmutzig = true; };
+    const fl = opt.createEl("label", { text: "Image format" });
+    fl.title = "SVG (experimental): clean original embedded, annotations as separate vector elements on top - the raw image is never covered.";
+    const format = fl.createEl("select", { cls: "dropdown" });
+    [["raster", "JPG/PNG (annotations burned in)"], ["svg", "SVG (original + vector overlay)"]].forEach(([v, t]) => format.createEl("option", { value: v, text: t }));
+    format.onchange = () => { this.state.exportOptionen.svg = format.value === "svg"; this.state.schmutzig = true; this.state.aendern(); };
     const ql = opt.createEl("label", { text: "Quality " });
     const qualWert = ql.createSpan({ cls: "opbl-dim" });
     const qualitaet = ql.createEl("input", { type: "range", attr: { min: "0.7", max: "1", step: "0.01" } });
@@ -210,7 +216,7 @@ export class OpBildView extends ItemView {
     const eigenerName = en.createEl("input", { type: "text", attr: { placeholder: "e.g. Appendectomy" } });
     eigenerName.oninput = () => this.state.eigenerNameSetzen(eigenerName.value);
     this.el.namensVorschau = opt.createDiv("opbl-namens-vorschau");
-    Object.assign(this.el, { maxKante, qualitaet, qualWert, praefix, eigenerName, notizTitel });
+    Object.assign(this.el, { format, maxKante, qualitaet, qualWert, praefix, eigenerName, notizTitel });
 
     const mdBereich = ausgabe.createDiv("opbl-markdown-bereich");
     const md = mdBereich.createEl("textarea", { cls: "opbl-markdown", attr: { placeholder: "Markdown appears here as soon as at least one image is active. Freely editable." } });
@@ -318,7 +324,17 @@ export class OpBildView extends ItemView {
     for (const g of daten.bilder) {
       let img: HTMLImageElement | null = null;
       const vf = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
-      if (vf instanceof TFile) {
+      let originalEingebettet = false;
+      if (vf instanceof TFile && vf.extension.toLowerCase() === "svg") {
+        // SVG written by this plugin: the clean original is embedded, so the
+        // annotations stay editable without matching an external original.
+        const eingebettet = svgEingebettetesBild(await this.app.vault.read(vf));
+        if (eingebettet) {
+          img = await bildElementLaden(eingebettet, this.urls).catch(() => null);
+          originalEingebettet = !!img;
+        }
+        if (!img) img = await bildElementLaden(new Blob([await this.app.vault.readBinary(vf)], { type: "image/svg+xml" }), this.urls).catch(() => null);
+      } else if (vf instanceof TFile) {
         const bytes = await this.app.vault.readBinary(vf);
         img = await bildElementLaden(new Blob([bytes], { type: g.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
       }
@@ -329,13 +345,14 @@ export class OpBildView extends ItemView {
         if (!img) continue;
         if (g.aktiv) verloren++;
       }
-      fehlendeOriginale++;
+      if (!originalEingebettet) fehlendeOriginale++;
       const { originalPfad: _alt, ...gespeichert } = g;
       s.bilder.push({
         ...gespeichert,
         exportname: g.exportBasisname,
-        img, breite: g.breite ?? img.naturalWidth, hoehe: g.hoehe ?? img.naturalHeight,
-        originalFehlt: true,
+        img, breite: originalEingebettet ? img.naturalWidth : g.breite ?? img.naturalWidth,
+        hoehe: originalEingebettet ? img.naturalHeight : g.hoehe ?? img.naturalHeight,
+        originalFehlt: !originalEingebettet,
       });
     }
     s.zaehlerNachLaden();
@@ -577,6 +594,7 @@ export class OpBildView extends ItemView {
     };
     setze(this.el.sortierung, this.state.sortierModus);
     setze(this.el.maxKante, String(o.maxKante || 0));
+    setze(this.el.format, o.svg ? "svg" : "raster");
     setze(this.el.qualitaet, String(o.qualitaet));
     this.el.qualWert.setText(String(o.qualitaet));
     setze(this.el.praefix, o.praefix || "");

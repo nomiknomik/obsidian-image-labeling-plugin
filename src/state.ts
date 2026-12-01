@@ -193,7 +193,7 @@ export class ProjektState {
   // Luecke, mindestens zweistellig.
   exportnamenAktualisieren(): void {
     const eigenerName = (this.exportOptionen.eigenerName || "").trim();
-    const endungVon = (b: Bild) => (b.format === "png" ? ".png" : ".jpg");
+    const endungVon = (b: Bild) => (this.exportOptionen.svg ? ".svg" : b.format === "png" ? ".png" : ".jpg");
     const zusatz = (this.exportOptionen.praefix || "").trim();
     const stamm = eigenerName || ((this.datum || heutigesDatum()) + (zusatz ? "_" + zusatz : ""));
     const gesamtAktiv = this.bilder.filter(b => b.aktiv).length;

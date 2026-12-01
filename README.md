@@ -19,6 +19,7 @@ photos, usable for any images.
   original names are always replaced. Alternatively a custom name with a running number.
 - Title field for new notes (becomes the note's file name) and an editable Markdown template
   per image in the settings (`{{title}}`, `{{file}}`, `{{footnotes}}`, `{{note}}`).
+- Experimental: save as **SVG** (clean original embedded, annotations as separate vector elements on top).
 - Hold **Space** to drag elements regardless of the active tool (the cursor turns into a hand).
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
