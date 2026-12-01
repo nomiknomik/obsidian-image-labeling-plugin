@@ -34,10 +34,12 @@ export interface Bild {
   // Seit dem Plugin: Pfad der zuletzt gespeicherten Datei im Vault (fuer
   // erneutes Speichern = Ueberschreiben statt Duplikat).
   vaultPfad: string | null;
-  // true, wenn das Original beim Wiederoeffnen nicht gefunden wurde - dann
-  // zeigt img die bereits gespeicherte (eingebrannte) Vault-Datei, Annotationen
-  // sind gesperrt und die Datei wird beim Speichern nicht neu geschrieben.
-  originalFehlt: boolean;
+  // Footnote texts of markers that are already burned into the saved vault
+  // image (reopened notes). Empty for freshly loaded images.
+  fussnoten: string[];
+  // true = img is the saved (burned-in) vault file of a reopened note: there is
+  // no original any more, new annotations are drawn on top of it.
+  ausVault?: boolean;
   // Set when reopening a note: keeps the file name the image has in the vault
   // (e.g. renamed by hand) until prefix / custom name are changed.
   festerName?: string;

@@ -13,6 +13,7 @@ export interface MarkdownBild {
   notiz: string;
   exportname: string;
   annotationen: { typ: string; text?: string }[];
+  fussnoten?: string[]; // texts of markers already burned into the saved image
 }
 
 export const BILD_VORLAGE_STANDARD = "##### {{title}}\n![[{{file}}]]\n{{footnotes}}\n\n{{note}}";
@@ -23,8 +24,8 @@ export function erzeugeMarkdown(bilder: MarkdownBild[], vorlage: string = BILD_V
 }
 
 function bildBlock(b: MarkdownBild, vorlage: string): string {
-  const footnotes = b.annotationen.filter(a => a.typ === "nummer")
-    .map((a, i) => `${i + 1}. ${a.text || ""}`).join("\n");
+  const texte = [...(b.fussnoten ?? []), ...b.annotationen.filter(a => a.typ === "nummer").map(a => a.text || "")];
+  const footnotes = texte.map((t, i) => `${i + 1}. ${t}`).join("\n");
   return fuelleVorlage(vorlage, {
     title: (b.titel || "").trim(),
     file: b.exportname,

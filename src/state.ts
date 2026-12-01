@@ -126,7 +126,7 @@ export class ProjektState {
   // "1, 3" stehen, waehrend die Liste "1., 2." zeigte.
   private nummernNeuVergeben(): void {
     this.bilder.forEach(b => {
-      let n = 0;
+      let n = b.fussnoten?.length ?? 0; // markers already burned in come first
       b.annotationen.forEach(a => { if (a.typ === "nummer") a.nummer = ++n; });
     });
   }

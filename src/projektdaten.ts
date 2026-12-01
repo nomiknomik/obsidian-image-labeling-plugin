@@ -13,36 +13,36 @@
 //
 //   <details><summary>Project data (Image Labeling)</summary>op-bild-labeling-daten <projektId> <base64></details>
 //
-// Format v1 (alles im Startkommentar) wird weiter gelesen und beim naechsten
-// Speichern in v2 umgeschrieben.
+// Older formats (v1: data in the start comment, v2: full project data with
+// original names and annotation vectors) are still read and rewritten as v3 on
+// the next save.
 //
-// Damit kann das Plugin die Notiz spaeter wieder oeffnen, die Originale
-// (ausserhalb des Vaults) neu laden und beim erneuten Speichern genau diesen
-// Block ersetzen statt einen zweiten anzuhaengen.
+// This lets the plugin reopen the note later, load the saved images from the
+// vault and replace exactly this block when saving again.
 
 import type { Annotation, ExportOptionen, SortierModus } from "./typen";
 
-export const DATEN_VERSION = 2;
+export const DATEN_VERSION = 3;
 
-export interface GespeichertesBild {
-  id: string;
+// Current format (v3): per SAVED image only its vault file name, title, note and
+// the footnote texts. No original names, paths, ids or annotation vectors - the
+// saved, annotated file itself is the image.
+export interface BildEintrag {
+  name: string;
+  titel: string;
+  notiz: string;
+  fussnoten: string[];
+}
+
+// Format v1/v2 entries (still read): all images incl. deselected ones, with
+// original names and annotation vectors.
+export interface AltesBild {
   dateiname: string;
-  /** nur in Daten aus 0.1.0 vorhanden, wird ignoriert und nicht mehr geschrieben */
-  originalPfad?: string | null;
-  exportBasisname: string;
-  format: "jpeg" | "png";
-  aufnahmezeit: string | null;
-  hatExif: boolean;
-  lastModifiedMs: number;
-  importReihenfolge: number;
   aktiv: boolean;
   titel: string;
   notiz: string;
   annotationen: Annotation[];
   vaultPfad: string | null;
-  /** Pixelmasse des Originals (fuer Platzhalter ohne Vault-Datei), ab 0.1.1 */
-  breite?: number;
-  hoehe?: number;
 }
 
 export interface Projektdaten {
@@ -51,7 +51,36 @@ export interface Projektdaten {
   datum: string | null;
   sortierModus: SortierModus;
   export: ExportOptionen;
-  bilder: GespeichertesBild[];
+  bilder: (BildEintrag | AltesBild)[];
+}
+
+export interface NormalisierterEintrag {
+  name: string | null;   // vault file name (current format) or derived from the old path
+  pfad: string | null;   // old formats: saved vault path
+  titel: string;
+  notiz: string;
+  fussnoten: string[];
+}
+
+// One list for all formats. Old formats: deselected images are dropped (they
+// were never saved), marker texts become plain footnote texts.
+export function eintraegeNormalisieren(d: Projektdaten): NormalisierterEintrag[] {
+  const out: NormalisierterEintrag[] = [];
+  for (const e of d.bilder) {
+    if ("dateiname" in e) {
+      if (!e.aktiv) continue;
+      out.push({
+        name: e.vaultPfad ? e.vaultPfad.split("/").pop() ?? null : null,
+        pfad: e.vaultPfad ?? null,
+        titel: e.titel || "",
+        notiz: e.notiz || "",
+        fussnoten: (e.annotationen || []).filter(a => a.typ === "nummer").map(a => (a as { text?: string }).text || ""),
+      });
+    } else {
+      out.push({ name: e.name, pfad: null, titel: e.titel || "", notiz: e.notiz || "", fussnoten: e.fussnoten || [] });
+    }
+  }
+  return out;
 }
 
 export interface GefundenerBlock {

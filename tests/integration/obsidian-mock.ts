@@ -39,6 +39,7 @@ export function normalizePath(p: string) { return p.replace(/\\/g, "/").replace(
 export class TAbstractFile { path = ""; name = ""; parent: TFolder | null = null; }
 export class TFolder extends TAbstractFile {}
 export class TFile extends TAbstractFile {
+  stat = { mtime: 0, ctime: 0, size: 0 };
   get basename() { return this.name.replace(/\.[^.]+$/, ""); }
   get extension() { return this.name.split(".").pop() || ""; }
 }

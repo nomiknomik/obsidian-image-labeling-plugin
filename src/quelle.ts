@@ -35,30 +35,6 @@ export function bildElementLaden(blob: Blob, urls: Set<string>): Promise<HTMLIma
   });
 }
 
-// Grauer Platzhalter fuer Bilder ohne Vault-Datei (z. B. abgewaehlt und nie
-// gespeichert), bis das Original per Drag&Drop/Dialog zugeordnet wird.
-export function platzhalterBild(breite: number, hoehe: number, dateiname: string, urls: Set<string>): Promise<HTMLImageElement> {
-  const b = Math.max(40, Math.round(breite)), h = Math.max(30, Math.round(hoehe));
-  const canvas = createEl("canvas");
-  canvas.width = b;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "#6b6b6b";
-    ctx.fillRect(0, 0, b, h);
-    ctx.fillStyle = "#f0f0f0";
-    ctx.font = `${Math.max(10, Math.round(b / 22))}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(dateiname, b / 2, h / 2 - b / 30);
-    ctx.fillText("Assign original", b / 2, h / 2 + b / 30);
-  }
-  return new Promise((resolve, reject) => canvas.toBlob(blob => {
-    if (blob) resolve(bildElementLaden(blob, urls));
-    else reject(new Error("Placeholder could not be created"));
-  }));
-}
-
 export function basisname(dateiname: string): string {
   const i = dateiname.lastIndexOf(".");
   return i > -1 ? dateiname.slice(0, i) : dateiname;
@@ -89,6 +65,6 @@ export async function bildAusDatei(file: File, id: string, urls: Set<string>): P
     lastModifiedMs: file.lastModified || 0,
     importReihenfolge: 0,
     vaultPfad: null,
-    originalFehlt: false,
+    fussnoten: [],
   };
 }

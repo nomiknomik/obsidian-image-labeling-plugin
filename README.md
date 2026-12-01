@@ -23,9 +23,10 @@ photos, usable for any images.
 - Hold **Space** to drag elements regardless of the active tool (the cursor turns into a hand).
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
-- Re-open a saved block later and keep editing: annotation data is stored compressed in a
-  collapsed `<details>` element at the very bottom of the block. To edit annotations again, drop the original
-  photos onto the editor (matched by file name).
+- Re-open a saved block later and keep editing: the saved, annotated images are loaded straight
+  from the vault (no originals needed). Only the vault file names, titles, notes and footnote
+  texts are stored, compressed in a collapsed `<details>` element at the very bottom of the block.
+  Existing annotations are part of the image; new ones are drawn on top.
 
 Output per image:
 

@@ -24,7 +24,7 @@ const bild = (id, dateiname, extra = {}) => ({
   id, dateiname, originalPfad: null, exportBasisname: dateiname.replace(/\.[^.]+$/, ""), exportname: "",
   format: /png$/i.test(dateiname) ? "png" : "jpeg", aufnahmezeit: null, hatExif: false, aktiv: true,
   titel: "", notiz: "", annotationen: [], img: null, breite: 100, hoehe: 100, lastModifiedMs: 0,
-  importReihenfolge: 0, vaultPfad: null, originalFehlt: false, ...extra,
+  importReihenfolge: 0, vaultPfad: null, fussnoten: [], ...extra,
 });
 
 test("EXIF: DateTimeOriginal from fixtures, PNG/without EXIF -> null", () => {
@@ -102,7 +102,7 @@ test("Block replace: blank line after the callout, two blocks, deleted callout",
   const neu = m.blockErsetzen(text, "bbbbbbbb", "NEW");
   assert.equal(neu, `${b1}\n\nNEW\n\nAFTER`);
   assert.equal((await m.bloeckeFinden(text)).length, 2);
-  const ohneCallout = "%%op-bild-labeling v2 cccccccc%%\nx\n%%/op-bild-labeling cccccccc%%\nrest";
+  const ohneCallout = "%%op-bild-labeling v3 cccccccc%%\nx\n%%/op-bild-labeling cccccccc%%\nrest";
   const g = await m.bloeckeFinden(ohneCallout);
   assert.equal(g[0].daten, null);
   assert.equal(m.blockErsetzen(ohneCallout, "cccccccc", "N"), "N\n\nrest");
@@ -122,13 +122,33 @@ test("Fixed (vault) names are never handed out again to new images", () => {
 test("Project data: 0.2.0 callout, multi-line details and CRLF are still read", async () => {
   const daten = { v: 2, projektId: "abc12345", datum: null, sortierModus: "exif", export: {}, bilder: [] };
   const b64 = (await m.blockErzeugen(daten, "x")).match(/op-bild-labeling-daten abc12345 ([A-Za-z0-9+/=]+)</)[1];
-  const callout = `%%op-bild-labeling v2 abc12345%%\nx\n%%/op-bild-labeling abc12345%%\n\n> [!info]- Project data\n> op-bild-labeling-daten abc12345 ${b64}\n`;
-  const mehrzeilig = `%%op-bild-labeling v2 abc12345%%\r\nx\r\n%%/op-bild-labeling abc12345%%\r\n\r\n<details>\r\n<summary>Project data</summary>\r\nop-bild-labeling-daten abc12345 ${b64}\r\n</details>\r\n`;
+  const callout = `%%op-bild-labeling v3 abc12345%%\nx\n%%/op-bild-labeling abc12345%%\n\n> [!info]- Project data\n> op-bild-labeling-daten abc12345 ${b64}\n`;
+  const mehrzeilig = `%%op-bild-labeling v3 abc12345%%\r\nx\r\n%%/op-bild-labeling abc12345%%\r\n\r\n<details>\r\n<summary>Project data</summary>\r\nop-bild-labeling-daten abc12345 ${b64}\r\n</details>\r\n`;
   for (const t of [callout, mehrzeilig]) {
     const g = await m.bloeckeFinden(t);
     assert.deepEqual(g[0].daten, daten);
     assert.equal(m.blockErsetzen(t, "abc12345", "NEU").startsWith("NEU"), true);
   }
+});
+
+test("Project data: old formats are normalised (deselected dropped), new format passes through", () => {
+  const alt = { v: 2, projektId: "x", datum: null, sortierModus: "exif", export: {}, bilder: [
+    { dateiname: "IMG_1.JPG", aktiv: true, titel: "T1", notiz: "N1", vaultPfad: "Attachments/2026-11-30_IMG_1.jpg",
+      annotationen: [{ typ: "pfeil" }, { typ: "nummer", text: "A" }, { typ: "nummer", text: "B" }] },
+    { dateiname: "IMG_2.JPG", aktiv: false, titel: "weg", notiz: "", vaultPfad: null, annotationen: [] },
+  ] };
+  assert.deepEqual(m.eintraegeNormalisieren(alt), [{ name: "2026-11-30_IMG_1.jpg", pfad: "Attachments/2026-11-30_IMG_1.jpg", titel: "T1", notiz: "N1", fussnoten: ["A", "B"] }]);
+  const neu = { v: 3, projektId: "x", datum: null, sortierModus: "exif", export: {}, bilder: [{ name: "a.jpg", titel: "t", notiz: "", fussnoten: ["F"] }] };
+  assert.deepEqual(m.eintraegeNormalisieren(neu), [{ name: "a.jpg", pfad: null, titel: "t", notiz: "", fussnoten: ["F"] }]);
+});
+
+test("Footnotes burned into a saved image come first, new markers continue the numbering", () => {
+  const b = { aktiv: true, titel: "", notiz: "", exportname: "x.jpg", fussnoten: ["old A", "old B"], annotationen: [{ typ: "nummer", text: "new" }] };
+  assert.equal(m.erzeugeMarkdown([b]), "![[x.jpg]]\n1. old A\n2. old B\n3. new");
+  const s = new m.ProjektState(leer());
+  s.bilderHinzufuegen([bild("a", "1.jpg", { fussnoten: ["old A", "old B"] })]);
+  s.annotationHinzufuegen("a", { typ: "nummer", id: s.neueAnnotationId(), pos: [0.1, 0.1], nummer: 0, text: "new", farbe: "#fff", groesse: 1 });
+  assert.equal(s.bilder[0].annotationen[0].nummer, 3);
 });
 
 test("Numbers are renumbered consecutively after deleting", () => {
@@ -152,7 +172,7 @@ test("Project data: compression, find and replace block", async () => {
   const json = JSON.stringify(daten).length;
   const datenZeile = block.split("\n").pop().length;
   assert.ok(datenZeile < json / 3, `compressed ${datenZeile} vs. JSON ${json}`);
-  assert.ok(block.startsWith("%%op-bild-labeling v2 abc12345%%\n![[a.jpg]]\n%%/op-bild-labeling abc12345%%\n\n<details><summary>"), "block layout");
+  assert.ok(block.startsWith("%%op-bild-labeling v3 abc12345%%\n![[a.jpg]]\n%%/op-bild-labeling abc12345%%\n\n<details><summary>"), "block layout");
   const notiz = `# OP\n\nText davor\n\n${block}\n\nText danach\n`;
   const gef = await m.bloeckeFinden(notiz);
   assert.equal(gef.length, 1);

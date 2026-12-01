@@ -1,7 +1,7 @@
 {
   "id": "image-labeling",
   "name": "Image Labeling",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minAppVersion": "1.7.2",
   "description": "Annotate photos from any folder with arrows, stars, numbered markers and text, then save the images and a Markdown block straight into your vault.",
   "author": "nomiknomik",

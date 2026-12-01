@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 – 2026-12-01
+
+- **The saved image is the image.** Reopening a note loads the annotated images straight from
+  the vault by their current file names. Originals are no longer needed: "Find originals…",
+  drag-and-drop matching by the old camera names and grey placeholders are gone.
+- **Project data (format v3)** now lists only the images that were actually saved, each with its
+  vault file name, title, note and footnote texts. No original names, paths, ids, annotation
+  vectors or deselected images. Notes saved by older versions are still read (deselected images
+  are dropped) and rewritten on the next save.
+- Annotations of reopened images are part of the pixels (not editable one by one); new
+  annotations can be drawn on top. Footnotes of earlier number markers are kept as text and the
+  numbering continues. Reopened images without new annotations are not rewritten.
+
 ## 0.2.1 – 2026-12-01
 
 - **Opacity** of annotations is adjustable (toolbar slider, per element like colour and size);

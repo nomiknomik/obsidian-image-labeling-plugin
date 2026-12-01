@@ -6,9 +6,9 @@ import { ProjektState } from "./state";
 import { deckkraftAlt, zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
 import { erzeugeMarkdown } from "./markdown";
 import { sortierbarMachen } from "./sortable";
-import { bildAusDatei, bildElementLaden, istBildDatei, platzhalterBild } from "./quelle";
+import { basisname, bildAusDatei, bildElementLaden, istBildDatei } from "./quelle";
 import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge";
-import { bloeckeFinden, GefundenerBlock, GespeichertesBild } from "./projektdaten";
+import { bloeckeFinden, eintraegeNormalisieren, GefundenerBlock, NormalisierterEintrag } from "./projektdaten";
 import { speichern, Ziel } from "./speichern";
 import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
 
@@ -72,17 +72,12 @@ export class OpBildView extends ItemView {
     dateiInput.hide();
     const btnLaden = kopf.createEl("button", { text: "Load images…", cls: "mod-cta" });
     btnLaden.title = "Pick images from any folder (also outside the vault)";
-    btnLaden.onclick = () => { this.dateiAuswahlModus = "import"; dateiInput.click(); };
+    btnLaden.onclick = () => dateiInput.click();
     dateiInput.onchange = () => {
       const dateien = Array.from(dateiInput.files || []);
       dateiInput.value = "";
-      if (this.dateiAuswahlModus === "originale") void this.originaleZuordnen(dateien).then(z => { if (!z.size) new Notice("No matching file names found."); });
-      else void this.dateienImportieren(dateien);
+      void this.dateienImportieren(dateien);
     };
-    const btnOriginale = kopf.createEl("button", { text: "Find originals…" });
-    btnOriginale.title = "Match the original images by file name after reopening so annotations can be edited";
-    btnOriginale.onclick = () => { this.dateiAuswahlModus = "originale"; dateiInput.click(); };
-    this.el.btnOriginale = btnOriginale;
     const btnAusNotiz = kopf.createEl("button", { text: "Load from note…" });
     btnAusNotiz.title = "Reopen an image block saved earlier from a note";
     btnAusNotiz.onclick = async () => {
@@ -130,7 +125,6 @@ export class OpBildView extends ItemView {
     this.el.breiteWert = ansicht.createSpan({ cls: "opbl-breite-wert" });
     breite.oninput = () => this.state.editorBreiteSetzen(Number(breite.value));
     ansicht.createSpan({ cls: "opbl-dim", text: "(700 px = Obsidian note width)" });
-    this.el.originalHinweis = ansicht.createSpan({ cls: "opbl-warnung" });
 
     const wrapper = editor.createDiv("opbl-canvas-wrapper");
     this.canvas = wrapper.createEl("canvas", { cls: "opbl-canvas" });
@@ -248,17 +242,9 @@ export class OpBildView extends ItemView {
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.speicherKnoepfeAktualisieren()));
   }
 
-  private dateiAuswahlModus: "import" | "originale" = "import";
-
   // ---------------------------------------------------------------- Import
-  // Fehlen nach dem Wiederoeffnen Originale, werden gleichnamige Dateien
-  // diesen Bildern zugeordnet; alle uebrigen kommen als neue Bilder dazu.
   private async dateienImportieren(dateien: File[]): Promise<void> {
-    let bilder = dateien.filter(istBildDatei);
-    if (this.state.bilder.some(b => b.originalFehlt)) {
-      const zugeordnet = await this.originaleZuordnen(bilder);
-      bilder = bilder.filter(f => !zugeordnet.has(f));
-    }
+    const bilder = dateien.filter(istBildDatei);
     if (!bilder.length) return;
     this.status(`Loading ${bilder.length} image(s)…`);
     const neue: Bild[] = [];
@@ -271,27 +257,6 @@ export class OpBildView extends ItemView {
     }
     this.state.bilderHinzufuegen(neue);
     this.status("");
-  }
-
-  // Ordnet gewaehlte Dateien per Dateiname den Bildern zu, deren Original
-  // beim Wiederoeffnen fehlte.
-  private async originaleZuordnen(dateien: File[]): Promise<Set<File>> {
-    const fehlend = this.state.bilder.filter(b => b.originalFehlt);
-    const verwendet = new Set<File>();
-    for (const f of dateien) {
-      const b = fehlend.find(x => x.originalFehlt && x.dateiname.toLowerCase() === f.name.toLowerCase());
-      if (!b) continue;
-      try {
-        const neu = await bildAusDatei(f, b.id, this.urls);
-        b.img = neu.img; b.breite = neu.breite; b.hoehe = neu.hoehe;
-        b.originalFehlt = false;
-        verwendet.add(f);
-      } catch { /* ungueltige Datei - ueberspringen */ }
-    }
-    const rest = this.state.bilder.filter(b => b.originalFehlt).length;
-    if (verwendet.size) new Notice(`${verwendet.size} original(s) matched` + (rest ? `, ${rest} still missing.` : "."));
-    this.state.aendern();
-    return verwendet;
   }
 
   // ---------------------------------------------------------------- Laden aus Notiz
@@ -314,63 +279,51 @@ export class OpBildView extends ItemView {
     s.projektId = daten.projektId;
     s.datum = daten.datum;
     s.zielNotizPfad = datei.path;
-    s.sortierModus = daten.sortierModus || s.sortierModus;
+    s.sortierModus = "unsortiert"; // keep the order of the note
     s.exportOptionen = { ...s.exportOptionen, ...daten.export };
 
-    // Current text of the block: the embeds in it tell which vault files the
-    // images have NOW (files may have been renamed by hand since saving).
+    // The images are the files embedded in the note's block (in order). The
+    // stored data only supplies title, note and footnote texts, matched by
+    // the file name as it is now; old formats are matched by their saved path.
     const text = await this.app.vault.read(datei);
     const aktuell = (await bloeckeFinden(text)).find(x => x.projektId === daten.projektId);
     const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
-    const embedDateien: TFile[] = [];
+    const dateien: TFile[] = [];
     for (const m of innen.matchAll(/!\[\[([^\]|#]+)[^\]]*\]\]/g)) {
       const f = this.app.metadataCache.getFirstLinkpathDest(m[1].trim(), datei.path);
-      if (f instanceof TFile && !embedDateien.includes(f)) embedDateien.push(f);
+      if (f instanceof TFile && !dateien.includes(f)) dateien.push(f);
     }
-
-    // Deselected images were never saved: discard them (and their data).
-    const gespeicherte = daten.bilder.filter(g => g.aktiv);
-
-    // Match saved entries to the files they have NOW: first by identity (the
-    // saved path still exists and is embedded), then the remaining entries get
-    // the remaining embeds in order - only if the counts agree.
-    const zuordnung = new Map<GespeichertesBild, TFile>();
-    const vergeben = new Set<TFile>();
-    for (const g of gespeicherte) {
-      const alt = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
-      if (alt instanceof TFile && embedDateien.includes(alt) && !vergeben.has(alt)) { zuordnung.set(g, alt); vergeben.add(alt); }
+    const eintraege = eintraegeNormalisieren(daten);
+    if (!dateien.length) {
+      // block without embeds (hand-edited): fall back to the stored names
+      for (const e of eintraege) {
+        const f = e.pfad ? this.app.vault.getAbstractFileByPath(e.pfad)
+          : e.name ? this.app.metadataCache.getFirstLinkpathDest(e.name, datei.path) : null;
+        if (f instanceof TFile && !dateien.includes(f)) dateien.push(f);
+      }
     }
-    const offen = gespeicherte.filter(g => !zuordnung.has(g));
-    const rest = embedDateien.filter(f => !vergeben.has(f));
-    if (offen.length === rest.length) offen.forEach((g, i) => zuordnung.set(g, rest[i]));
+    const zuordnung = new Map<TFile, NormalisierterEintrag>();
+    const vergeben = new Set<NormalisierterEintrag>();
+    for (const f of dateien) {
+      const e = eintraege.find(x => !vergeben.has(x) && (x.name === f.name || x.pfad === f.path));
+      if (e) { zuordnung.set(f, e); vergeben.add(e); }
+    }
+    const offeneDateien = dateien.filter(f => !zuordnung.has(f));
+    const offeneEintraege = eintraege.filter(e => !vergeben.has(e));
+    if (offeneDateien.length === offeneEintraege.length) offeneDateien.forEach((f, i) => zuordnung.set(f, offeneEintraege[i]));
 
-    // The saved (burned-in) vault file is shown first. To keep editing the
-    // annotations the originals are matched by file name via drag and drop or
-    // "Find originals…".
-    let fehlendeOriginale = 0, verloren = 0;
-    for (const g of gespeicherte) {
-      let img: HTMLImageElement | null = null;
-      const alt = g.vaultPfad ? this.app.vault.getAbstractFileByPath(g.vaultPfad) : null;
-      const vf = zuordnung.get(g) ?? (alt instanceof TFile && !vergeben.has(alt) ? alt : null);
-      if (vf instanceof TFile) {
-        const bytes = await this.app.vault.readBinary(vf);
-        img = await bildElementLaden(new Blob([bytes], { type: /\.png$/i.test(vf.name) ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
-      }
-      // No vault image (deleted): keep a placeholder so annotations/title are not lost.
-      if (!img) {
-        img = await platzhalterBild(g.breite ?? 800, g.hoehe ?? 600, g.dateiname, this.urls).catch(() => null);
-        if (!img) continue;
-        verloren++;
-      }
-      fehlendeOriginale++;
-      const { originalPfad: _alt, ...gespeichert } = g;
+    let fehler = 0;
+    for (const f of dateien) {
+      const img = await bildElementLaden(new Blob([await this.app.vault.readBinary(f)], { type: /\.png$/i.test(f.name) ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
+      if (!img) { fehler++; continue; }
+      const e = zuordnung.get(f);
       s.bilder.push({
-        ...gespeichert,
-        exportname: vf instanceof TFile ? vf.name : g.exportBasisname,
-        vaultPfad: vf instanceof TFile ? vf.path : null,
-        festerName: vf instanceof TFile ? vf.name : undefined, // keep the vault's current file name
-        img, breite: g.breite ?? img.naturalWidth, hoehe: g.hoehe ?? img.naturalHeight,
-        originalFehlt: true,
+        id: s.neueBildId(), dateiname: f.name, exportBasisname: basisname(f.name), exportname: f.name,
+        format: /\.png$/i.test(f.name) ? "png" : "jpeg", aufnahmezeit: null, hatExif: true, aktiv: true,
+        titel: e?.titel ?? "", notiz: e?.notiz ?? "", annotationen: [], img,
+        breite: img.naturalWidth, hoehe: img.naturalHeight, lastModifiedMs: f.stat.mtime, importReihenfolge: s.bilder.length + 1,
+        vaultPfad: f.path, fussnoten: e?.fussnoten ?? [], ausVault: true,
+        festerName: f.name, // the vault's current file name, whatever it is
       });
     }
     s.zaehlerNachLaden();
@@ -390,8 +343,8 @@ export class OpBildView extends ItemView {
     s.aendern();
     this.status("");
     const teile = [`Project loaded from "${datei.basename}": ${s.bilder.length} image(s)`];
-    if (fehlendeOriginale) teile.push("To edit annotations, drag the original images here or use \"Find originals…\" (matched by file name)");
-    if (verloren) teile.push(`${verloren} saved image(s) no longer in the vault - grey placeholder`);
+    teile.push("Existing annotations are part of the saved images; new ones are drawn on top");
+    if (fehler) teile.push(`${fehler} image(s) could not be loaded`);
     if (this.markdownManuell) teile.push("Markdown taken from the note (hand-edited)");
     new Notice(teile.join(". ") + ".", 8000);
   }
@@ -438,8 +391,9 @@ export class OpBildView extends ItemView {
       const md = (this.el.markdown as HTMLTextAreaElement).value;
       const erg = await speichern(this.app, this.state, this.plugin.einstellungen, md, ziel, t => this.status(t));
       if (this.markdownManuell) (this.el.markdown as HTMLTextAreaElement).value = erg.markdownFeld;
+      await this.einbrennenAbschliessen(erg.neuEingebrannt);
       new Notice(`${erg.bilderGeschrieben} image(s) saved` +
-        (erg.bilderUebersprungen ? `, ${erg.bilderUebersprungen} unchanged (original missing)` : "") +
+        (erg.bilderUebersprungen ? `, ${erg.bilderUebersprungen} unchanged` : "") +
         ` → "${erg.notiz.basename}".`);
       if (art === "neu") await this.app.workspace.getLeaf("tab").openFile(erg.notiz);
     } catch (e) {
@@ -450,6 +404,23 @@ export class OpBildView extends ItemView {
       this.status("");
       this.speicherKnoepfeAktualisieren();
     }
+  }
+
+  // Reopened images that just got new annotations burned in: the saved file
+  // is now the image, so reload it and turn the markers into footnote texts.
+  private async einbrennenAbschliessen(bilder: Bild[]): Promise<void> {
+    for (const b of bilder) {
+      const f = b.vaultPfad ? this.app.vault.getAbstractFileByPath(b.vaultPfad) : null;
+      if (!(f instanceof TFile)) continue;
+      const img = await bildElementLaden(new Blob([await this.app.vault.readBinary(f)], { type: b.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
+      if (!img) continue;
+      b.fussnoten = [...b.fussnoten, ...b.annotationen.filter(a => a.typ === "nummer").map(a => a.text)];
+      b.annotationen = [];
+      b.img = img; b.breite = img.naturalWidth; b.hoehe = img.naturalHeight;
+    }
+    this.state.undoStack = []; this.state.redoStack = [];
+    this.state.auswahlAnnotationId = null;
+    this.state.aendern();
   }
 
   private speicherKnoepfeAktualisieren(): void {
@@ -506,8 +477,7 @@ export class OpBildView extends ItemView {
       cb.title = "Deselected images are not saved and do not appear in the Markdown";
       cb.addEventListener("click", ev => { ev.stopPropagation(); this.state.bildAktivToggeln(b.id); });
       zeile.createSpan({ cls: "opbl-miniatur-index", text: String(index + 1) });
-      if (b.originalFehlt) zeile.createSpan({ cls: "opbl-warnung", text: "⛓", attr: { title: "Original not matched - only title/note/order can be changed" } });
-      else if (!b.hatExif) zeile.createSpan({ cls: "opbl-warnung", text: "⚠", attr: { title: "No EXIF timestamp, sorted by file date/name" } });
+      if (!b.hatExif) zeile.createSpan({ cls: "opbl-warnung", text: "⚠", attr: { title: "No EXIF timestamp, sorted by file date/name" } });
       el.title = b.dateiname;
       el.addEventListener("click", ev => {
         if ((ev.target as HTMLElement).tagName === "INPUT") return;
@@ -515,7 +485,6 @@ export class OpBildView extends ItemView {
       });
     });
     film.scrollTop = scroll;
-    this.el.btnOriginale.toggle(this.state.bilder.some(b => b.originalFehlt));
   }
 
   private editorZeichnen(): void {
@@ -526,7 +495,6 @@ export class OpBildView extends ItemView {
       c.width = 10; c.height = 10;
       c.hide();
       this.el.leer.show();
-      this.el.originalHinweis.setText("");
       return;
     }
     c.show();
@@ -536,18 +504,15 @@ export class OpBildView extends ItemView {
     const zielHoehe = Math.max(10, Math.round(zielBreite / (b.breite / b.hoehe)));
     c.width = zielBreite;
     c.height = zielHoehe;
-    // Ohne Original zeigt img die gespeicherte Datei - Annotationen sind dort
-    // schon eingebrannt und werden nicht erneut gezeichnet.
-    zeichneBild(this.ctx, b, zielBreite, zielHoehe, !b.originalFehlt);
+    zeichneBild(this.ctx, b, zielBreite, zielHoehe);
     this.auswahlMarkieren(b, zielBreite, zielHoehe);
     c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl");
-    this.el.originalHinweis.setText(b.originalFehlt ? "Original not matched - annotations locked. Drag the original here or use \"Find originals…\"." : "");
   }
 
   // Dezente Markierung der ausgewaehlten Annotation (nur Ansicht, nie Export).
   private auswahlMarkieren(b: Bild, w: number, h: number): void {
     const a = this.state.aktiveAnnotation();
-    if (!a || b.originalFehlt) return;
+    if (!a) return;
     const ctx = this.ctx;
     ctx.save();
     ctx.setLineDash([4, 3]);
@@ -573,17 +538,15 @@ export class OpBildView extends ItemView {
     const fn = this.el.fussnoten;
     fn.empty();
     if (!b) return;
-    const nummern = b.annotationen.filter(a => a.typ === "nummer");
-    if (!nummern.length) { fn.setText("No number markers set."); return; }
+    const texte = [...b.fussnoten, ...b.annotationen.filter(a => a.typ === "nummer").map(a => (a as { text?: string }).text || "(no text)")];
+    if (!texte.length) { fn.setText("No number markers set."); return; }
     const ol = fn.createEl("ol");
-    nummern.forEach(a => ol.createEl("li", { text: (a as { text?: string }).text || "(no text)" }));
+    texte.forEach(t => ol.createEl("li", { text: t || "(no text)" }));
   }
 
   private werkzeugleisteAktualisieren(): void {
-    const gesperrt = !!this.state.aktivesBild()?.originalFehlt;
     this.el.wz.querySelectorAll<HTMLButtonElement>(".opbl-wz-btn").forEach(btn => {
       btn.toggleClass("is-active", btn.dataset.werkzeug === this.state.werkzeug);
-      btn.disabled = gesperrt && btn.dataset.werkzeug !== "auswahl";
     });
     this.el.swatches.querySelectorAll<HTMLElement>(".opbl-swatch").forEach(s => s.toggleClass("is-active", s.dataset.farbe === this.state.farbe));
     const g = this.el.groesse as HTMLInputElement;
@@ -638,7 +601,7 @@ export class OpBildView extends ItemView {
 
     this.registerDomEvent(canvas, "pointerdown", async (ev: PointerEvent) => {
       const b = this.state.aktivesBild();
-      if (!b || b.originalFehlt || ev.button !== 0) return;
+      if (!b || ev.button !== 0) return;
       this.contentEl.focus({ preventScroll: true });
       const pos = relPos(ev);
       const s = this.state;
@@ -738,7 +701,7 @@ export class OpBildView extends ItemView {
 
     this.registerDomEvent(canvas, "dblclick", async (ev: MouseEvent) => {
       const b = this.state.aktivesBild();
-      if (!b || b.originalFehlt || this.state.werkzeug !== "auswahl") return;
+      if (!b || this.state.werkzeug !== "auswahl") return;
       const pos = relPos(ev);
       const treffer = [...b.annotationen].reverse().find(a => trefferAnnotation(a, pos));
       if (!treffer) return;

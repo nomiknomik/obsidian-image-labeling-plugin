@@ -18,6 +18,8 @@ export interface SpeicherErgebnis {
   bilderGeschrieben: number;
   bilderUebersprungen: number;
   markdownFeld: string;
+  // Reopened images that got new annotations burned in by this save.
+  neuEingebrannt: Bild[];
 }
 
 export function projektdatenAusState(state: ProjektState): Projektdaten {
@@ -27,23 +29,13 @@ export function projektdatenAusState(state: ProjektState): Projektdaten {
     datum: state.datum,
     sortierModus: state.sortierModus,
     export: { ...state.exportOptionen },
-    // Deselected images are discarded: not saved, so no data about them either.
+    // Only SAVED images, identified by their vault file name - no original
+    // names, paths or annotation vectors (the saved file is the image).
     bilder: state.bilder.filter(b => b.aktiv).map(b => ({
-      id: b.id,
-      dateiname: b.dateiname,
-      exportBasisname: b.exportBasisname,
-      format: b.format,
-      aufnahmezeit: b.aufnahmezeit,
-      hatExif: b.hatExif,
-      lastModifiedMs: b.lastModifiedMs,
-      importReihenfolge: b.importReihenfolge,
-      aktiv: b.aktiv,
+      name: (b.vaultPfad ? b.vaultPfad.split("/").pop() : null) || b.exportname,
       titel: b.titel,
       notiz: b.notiz,
-      annotationen: b.annotationen,
-      vaultPfad: b.vaultPfad,
-      breite: b.breite,
-      hoehe: b.hoehe,
+      fussnoten: [...b.fussnoten, ...b.annotationen.filter(a => a.typ === "nummer").map(a => a.text)],
     })),
   };
 }
@@ -100,7 +92,7 @@ function eigeneDatei(app: App, b: Bild): TFile | null {
 // (erst auf Zwischennamen, dann auf Zielnamen), damit Vertauschungen wie
 // _01 <-> _02 nicht kollidieren.
 async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinstellungen, notizPfad: string,
-  fortschritt: (t: string) => void): Promise<{ geschrieben: number; uebersprungen: number; umbenannt: [string, string][] }> {
+  fortschritt: (t: string) => void): Promise<{ geschrieben: number; uebersprungen: number; neuEingebrannt: Bild[]; umbenannt: [string, string][] }> {
   const aktive = state.bilder.filter(b => b.aktiv);
 
   const umbenennen: { b: Bild; datei: TFile; alterName: string }[] = [];
@@ -123,12 +115,12 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
   }
 
   let geschrieben = 0, uebersprungen = 0, i = 0;
+  const neuEingebrannt: Bild[] = [];
   for (const b of aktive) {
     i++;
-    if (b.originalFehlt) {
-      // Ohne Original kann nicht neu gerendert werden - die vorhandene
-      // (bereits eingebrannte) Datei bleibt unveraendert.
-      if (!eigeneDatei(app, b)) b.vaultPfad = null;
+    if (b.ausVault && !b.annotationen.length && eigeneDatei(app, b)) {
+      // Reopened image without new annotations: the saved file already is the
+      // result - leave it untouched (no extra JPEG generation loss).
       uebersprungen++;
       continue;
     }
@@ -143,8 +135,9 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
       b.vaultPfad = neu.path;
     }
     geschrieben++;
+    if (b.ausVault) neuEingebrannt.push(b);
   }
-  return { geschrieben, uebersprungen, umbenannt: umbenennen.map(u => [u.alterName, u.b.exportname] as [string, string]) };
+  return { geschrieben, uebersprungen, neuEingebrannt, umbenannt: umbenennen.map(u => [u.alterName, u.b.exportname] as [string, string]) };
 }
 
 // Ersetzt im (ggf. von Hand bearbeiteten) Markdown jedes ![[exportname]] durch
@@ -211,7 +204,7 @@ export async function speichern(
 
   const notizPfad = ziel.art === "neu" ? await neueNotizPfad(app, einst, state) : ziel.datei.path;
 
-  const { geschrieben, uebersprungen, umbenannt } = await bilderSchreiben(app, state, einst, notizPfad, fortschritt);
+  const { geschrieben, uebersprungen, neuEingebrannt, umbenannt } = await bilderSchreiben(app, state, einst, notizPfad, fortschritt);
 
   // Hand-edited Markdown (e.g. taken over from the note) may still contain old
   // file names - bring it up to date with the new export names.
@@ -257,6 +250,6 @@ export async function speichern(
   state.zielNotizPfad = notiz.path;
   state.schmutzig = false;
   state.aendern();
-  return { notiz, bilderGeschrieben: geschrieben, bilderUebersprungen: uebersprungen, markdownFeld: markdownNeu };
+  return { notiz, bilderGeschrieben: geschrieben, bilderUebersprungen: uebersprungen, markdownFeld: markdownNeu, neuEingebrannt };
 }
 
