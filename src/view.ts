@@ -14,6 +14,9 @@ import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug
 
 export const VIEW_TYP = "op-bild-labeling-editor";
 
+// Only these files are adopted from a note's block (same rule as the file import).
+const ISTBILD = /\.(png|jpe?g)$/i;
+
 const WERKZEUGE: [Werkzeug, string][] = [
   ["auswahl", "Select"], ["pfeil", "Arrow"], ["stern", "Star"],
   ["asterisk", "Asterisk"], ["nummer", "Number"], ["text", "Text"],
@@ -291,7 +294,7 @@ export class OpBildView extends ItemView {
     const dateien: TFile[] = [];
     for (const m of innen.matchAll(/!\[\[([^\]|#]+)[^\]]*\]\]/g)) {
       const f = this.app.metadataCache.getFirstLinkpathDest(m[1].trim(), datei.path);
-      if (f instanceof TFile && !dateien.includes(f)) dateien.push(f);
+      if (f instanceof TFile && ISTBILD.test(f.name) && !dateien.includes(f)) dateien.push(f);
     }
     const eintraege = eintraegeNormalisieren(daten);
     if (!dateien.length) {
@@ -299,7 +302,7 @@ export class OpBildView extends ItemView {
       for (const e of eintraege) {
         const f = e.pfad ? this.app.vault.getAbstractFileByPath(e.pfad)
           : e.name ? this.app.metadataCache.getFirstLinkpathDest(e.name, datei.path) : null;
-        if (f instanceof TFile && !dateien.includes(f)) dateien.push(f);
+        if (f instanceof TFile && ISTBILD.test(f.name) && !dateien.includes(f)) dateien.push(f);
       }
     }
     const zuordnung = new Map<TFile, NormalisierterEintrag>();
@@ -361,6 +364,7 @@ export class OpBildView extends ItemView {
     this.markdownManuell = false;
     (this.el.markdown as HTMLTextAreaElement).value = "";
     this.state.projektZuruecksetzen();
+    this.state.sortierModus = this.plugin.einstellungen.ui.sortierModus; // reopening a note forces "unsorted"
     this.urlsFreigeben();
     if (benachrichtigen) this.status("");
   }
@@ -408,17 +412,26 @@ export class OpBildView extends ItemView {
 
   // Reopened images that just got new annotations burned in: the saved file
   // is now the image, so reload it and turn the markers into footnote texts.
-  private async einbrennenAbschliessen(bilder: Bild[]): Promise<void> {
-    for (const b of bilder) {
+  private async einbrennenAbschliessen(eintraege: { bild: Bild; annotationen: Annotation[] }[]): Promise<void> {
+    for (const { bild: b, annotationen } of eintraege) {
       const f = b.vaultPfad ? this.app.vault.getAbstractFileByPath(b.vaultPfad) : null;
-      if (!(f instanceof TFile)) continue;
-      const img = await bildElementLaden(new Blob([await this.app.vault.readBinary(f)], { type: b.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
-      if (!img) continue;
-      b.fussnoten = [...b.fussnoten, ...b.annotationen.filter(a => a.typ === "nummer").map(a => a.text)];
-      b.annotationen = [];
-      b.img = img; b.breite = img.naturalWidth; b.hoehe = img.naturalHeight;
+      const img = f instanceof TFile
+        ? await bildElementLaden(new Blob([await this.app.vault.readBinary(f)], { type: b.format === "png" ? "image/png" : "image/jpeg" }), this.urls).catch(() => null)
+        : null;
+      // The burned-in markers are folded into footnote texts and removed even if
+      // the reload failed - otherwise the next save would draw them twice.
+      // Annotations added while saving were not rendered and stay editable.
+      const ids = new Set(annotationen.map(a => a.id));
+      b.fussnoten = [...b.fussnoten, ...annotationen.filter(a => a.typ === "nummer").map(a => a.text)];
+      b.annotationen = b.annotationen.filter(a => !ids.has(a.id));
+      if (img) {
+        URL.revokeObjectURL(b.img.src); this.urls.delete(b.img.src);
+        b.img = img; b.breite = img.naturalWidth; b.hoehe = img.naturalHeight;
+      } else {
+        new Notice(`"${b.exportname}" was saved but could not be reloaded - reopen the note to continue editing it.`, 8000);
+      }
     }
-    this.state.undoStack = []; this.state.redoStack = [];
+    if (eintraege.length) { this.state.undoStack = []; this.state.redoStack = []; }
     this.state.auswahlAnnotationId = null;
     this.state.aendern();
   }

@@ -7,10 +7,9 @@ import type { Annotation, Bild, Punkt } from "./typen";
 
 type Ctx = CanvasRenderingContext2D;
 
-export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe: number, mitAnnotationen = true): void {
+export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe: number): void {
   ctx.clearRect(0, 0, zielBreite, zielHoehe);
   ctx.drawImage(bild.img, 0, 0, zielBreite, zielHoehe);
-  if (!mitAnnotationen) return;
   const basis = zielBreite / 250;
   bild.annotationen.forEach(a => zeichneAnnotation(ctx, a, basis, zielBreite, zielHoehe));
 }

@@ -7,7 +7,7 @@ import { bildAlsBytes } from "./renderer";
 import { heutigesDatum, ProjektState } from "./state";
 import { blockErsetzen, blockErzeugen, DATEN_VERSION, Projektdaten } from "./projektdaten";
 import type { PluginEinstellungen } from "./einstellungen";
-import type { Bild } from "./typen";
+import type { Annotation, Bild } from "./typen";
 
 export type Ziel =
   | { art: "neu" }
@@ -19,7 +19,7 @@ export interface SpeicherErgebnis {
   bilderUebersprungen: number;
   markdownFeld: string;
   // Reopened images that got new annotations burned in by this save.
-  neuEingebrannt: Bild[];
+  neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[];
 }
 
 export function projektdatenAusState(state: ProjektState): Projektdaten {
@@ -92,7 +92,7 @@ function eigeneDatei(app: App, b: Bild): TFile | null {
 // (erst auf Zwischennamen, dann auf Zielnamen), damit Vertauschungen wie
 // _01 <-> _02 nicht kollidieren.
 async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinstellungen, notizPfad: string,
-  fortschritt: (t: string) => void): Promise<{ geschrieben: number; uebersprungen: number; neuEingebrannt: Bild[]; umbenannt: [string, string][] }> {
+  fortschritt: (t: string) => void): Promise<{ geschrieben: number; uebersprungen: number; neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[]; umbenannt: [string, string][] }> {
   const aktive = state.bilder.filter(b => b.aktiv);
 
   const umbenennen: { b: Bild; datei: TFile; alterName: string }[] = [];
@@ -115,7 +115,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
   }
 
   let geschrieben = 0, uebersprungen = 0, i = 0;
-  const neuEingebrannt: Bild[] = [];
+  const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
   for (const b of aktive) {
     i++;
     if (b.ausVault && !b.annotationen.length && eigeneDatei(app, b)) {
@@ -125,6 +125,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
       continue;
     }
     fortschritt(`Saving image ${i}/${aktive.length}…`);
+    const eingebrannt = [...b.annotationen]; // exactly what gets rendered (edits during the save are not part of it)
     const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
     const vorhanden = eigeneDatei(app, b);
     if (vorhanden) {
@@ -135,7 +136,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
       b.vaultPfad = neu.path;
     }
     geschrieben++;
-    if (b.ausVault) neuEingebrannt.push(b);
+    if (b.ausVault) neuEingebrannt.push({ bild: b, annotationen: eingebrannt });
   }
   return { geschrieben, uebersprungen, neuEingebrannt, umbenannt: umbenennen.map(u => [u.alterName, u.b.exportname] as [string, string]) };
 }
