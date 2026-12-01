@@ -35,34 +35,50 @@ function doppelZeichnen(ctx: Ctx, farbe: string, malFn: (c: Ctx, f: string, istK
   ctx.restore();
 }
 
-// Kraeftiger, massiver Pfeilkopf (flaches Dreieck ohne Kerbe).
+// Thin arrow with rounded ends and tip, slightly transparent. Drawn opaque
+// onto a helper canvas first and then blended with alpha, so shaft, head and
+// outline do not lighten each other where they overlap.
 function zeichnePfeil(ctx: Ctx, von: Punkt, nach: Punkt, basis: number, farbe: string, staerke: number): void {
-  const linienbreite = basis * 1.0 * staerke;
-  const kopfLaenge = basis * 6.5 * staerke;
-  const kopfHalbwinkel = 0.5;
+  const hilf = createEl("canvas");
+  hilf.width = ctx.canvas.width;
+  hilf.height = ctx.canvas.height;
+  const c = hilf.getContext("2d");
+  if (!c) return;
+  const linienbreite = basis * 0.55 * staerke;
+  const kopfLaenge = basis * 4.2 * staerke;
+  const kopfHalbwinkel = 0.42;
+  const rundung = basis * 0.7 * staerke; // corner rounding of the head
   const winkel = Math.atan2(nach[1] - von[1], nach[0] - von[0]);
   const senkrecht = winkel + Math.PI / 2;
-  doppelZeichnen(ctx, farbe, (c, f, istKontur) => {
-    c.lineCap = "round";
-    c.lineJoin = "round";
+  const basisMitte: Punkt = [nach[0] - kopfLaenge * Math.cos(winkel), nach[1] - kopfLaenge * Math.sin(winkel)];
+  const halbBreite = kopfLaenge * Math.tan(kopfHalbwinkel);
+  const p1: Punkt = [basisMitte[0] + halbBreite * Math.cos(senkrecht), basisMitte[1] + halbBreite * Math.sin(senkrecht)];
+  const p2: Punkt = [basisMitte[0] - halbBreite * Math.cos(senkrecht), basisMitte[1] - halbBreite * Math.sin(senkrecht)];
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const malen = (f: string, zuschlag: number) => {
     c.strokeStyle = f;
     c.fillStyle = f;
-    const konturZuschlag = istKontur ? basis * 1.3 * staerke : 0;
-    c.lineWidth = linienbreite + konturZuschlag;
-    const kl = kopfLaenge + konturZuschlag;
-    const basisMitte: Punkt = [nach[0] - kl * Math.cos(winkel), nach[1] - kl * Math.sin(winkel)];
+    c.lineWidth = linienbreite + zuschlag;
     c.beginPath();
     c.moveTo(von[0], von[1]);
     c.lineTo(basisMitte[0], basisMitte[1]);
     c.stroke();
-    const halbBreite = kl * Math.tan(kopfHalbwinkel);
+    c.lineWidth = rundung + zuschlag;
     c.beginPath();
     c.moveTo(nach[0], nach[1]);
-    c.lineTo(basisMitte[0] + halbBreite * Math.cos(senkrecht), basisMitte[1] + halbBreite * Math.sin(senkrecht));
-    c.lineTo(basisMitte[0] - halbBreite * Math.cos(senkrecht), basisMitte[1] - halbBreite * Math.sin(senkrecht));
+    c.lineTo(p1[0], p1[1]);
+    c.lineTo(p2[0], p2[1]);
     c.closePath();
     c.fill();
-  });
+    c.stroke();
+  };
+  malen("rgb(35,35,35)", basis * 0.9 * staerke); // outline
+  malen(farbe, 0);
+  ctx.save();
+  ctx.globalAlpha = 0.82;
+  ctx.drawImage(hilf, 0, 0);
+  ctx.restore();
 }
 
 function sternPunkte(mitte: Punkt, radius: number): Punkt[] {
@@ -189,11 +205,11 @@ export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number)
   canvas.width = zielBreite;
   canvas.height = zielHoehe;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas nicht verfuegbar");
+  if (!ctx) throw new Error("Canvas not available");
   zeichneBild(ctx, b, zielBreite, zielHoehe);
   // PNG bleibt verlustfrei, JPEG nutzt den Qualitaetsregler.
   const mime = b.format === "png" ? "image/png" : "image/jpeg";
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mime, qualitaet));
-  if (!blob) throw new Error("Bild konnte nicht kodiert werden");
+  if (!blob) throw new Error("Image could not be encoded");
   return blob.arrayBuffer();
 }

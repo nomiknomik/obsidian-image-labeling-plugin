@@ -6,7 +6,7 @@ Annotate photos with arrows, stars, numbered markers and text, then save the ima
 Markdown block directly into your vault. Built for labeling anatomical structures in surgical
 photos, usable for any images.
 
-> The user interface is currently German.
+> The user interface is in English.
 
 ## Features
 
@@ -15,19 +15,22 @@ photos, usable for any images.
 - Tools: arrow (direction adjustable), star, asterisk, numbered marker, text. Each mark is drawn
   with a dark outline for readability on red backgrounds.
 - Per image: title, note, footnotes from numbered markers, undo/redo, include/exclude.
-- File names always start with the date, plus optional prefix — or a custom name with a running
-  number.
+- File names are today's date + optional prefix + running number (`2026-12-01_OP1_01.jpg`);
+  original names are always replaced. Alternatively a custom name with a running number.
+- Title field for new notes (becomes the note's file name) and an editable Markdown template
+  per image in the settings (`{{title}}`, `{{file}}`, `{{footnotes}}`, `{{note}}`).
+- Hold **Space** to drag elements regardless of the active tool (the cursor turns into a hand).
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
 - Re-open a saved block later and keep editing: annotation data is stored compressed in a
-  hidden `%%…%%` comment around the block. To edit annotations again, drop the original
+  collapsed callout at the very bottom of the block. To edit annotations again, drop the original
   photos onto the editor (matched by file name).
 
 Output per image:
 
 ```markdown
 ##### Situs after mobilization
-![[2026-11-30_IMG_4821.jpg]]
+![[2026-11-30_01.jpg]]
 1. Inferior mesenteric artery
 2. Left ureter
 
@@ -49,12 +52,6 @@ Community plugins → search “Image Labeling” (after approval). Manual: copy
 `manifest.json` and `styles.css` from the latest
 [release](https://github.com/nomiknomik/obsidian-image-labeling-plugin/releases) into
 `<vault>/.obsidian/plugins/image-labeling/`.
-
-## Kurzbeschreibung (Deutsch)
-
-Fotos (z. B. OP-Bilder) aus beliebigen Ordnern – auch außerhalb des Vaults – mit Pfeilen,
-Sternen, Nummern und Text beschriften und als Bilder + Markdown-Block direkt im Vault speichern.
-Gespeicherte Blöcke lassen sich später wieder öffnen und weiterbearbeiten. Kein Netzwerkzugriff.
 
 ## Development
 

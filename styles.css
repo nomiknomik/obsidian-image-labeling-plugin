@@ -66,6 +66,9 @@
    stimmen Trefferpruefung und Massstaebe nicht). Ueberschuss wird gescrollt. */
 .opbl-canvas-wrapper canvas.opbl-canvas { display: block; margin: 16px auto; touch-action: none; cursor: crosshair; max-width: none; }
 .opbl-canvas-wrapper canvas.opbl-canvas.opbl-werkzeug-auswahl { cursor: default; }
+/* Space held: drag moves elements */
+.opbl-canvas-wrapper canvas.opbl-canvas.opbl-verschiebe-modus { cursor: grab; }
+.opbl-canvas-wrapper canvas.opbl-canvas.opbl-verschiebe-modus.opbl-verschiebt { cursor: grabbing; }
 .opbl-leer-hinweis {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   color: var(--text-muted); text-align: center; pointer-events: none;
@@ -100,6 +103,8 @@
 .opbl-fussnoten ol { margin: 0; padding-left: 18px; }
 
 .opbl-ausgabe {
+  /* scrolls instead of cutting off the lowest button when space is short */
+  flex: 0 0 auto; max-height: 45%; overflow-y: auto;
   display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap;
   padding: 8px 12px;
   border-top: 1px solid var(--background-modifier-border);

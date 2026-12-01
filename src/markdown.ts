@@ -1,8 +1,11 @@
-// MarkdownWriter - portiert aus index.html v0.1.7 (SPEZIFIKATION.md 7.3).
-// Pro aktivem Bild, in Exportreihenfolge, getrennt durch eine Leerzeile:
-// Titel als #####-Ueberschrift UEBER dem Bild, Embed, Fussnotenliste (nur bei
-// Nummern-Markern, pro Bild ab 1), Notiz als eigener Absatz. Fehlende Felder
-// ersatzlos weglassen.
+// Markdown writer. Per active image, in export order, separated by a blank
+// line. The block layout comes from an editable template (settings):
+//   {{title}}     image title (empty if none)
+//   {{file}}      export file name
+//   {{footnotes}} numbered list from the number markers (per image from 1)
+//   {{note}}      free note
+// Lines whose placeholders are all empty are dropped; runs of blank lines are
+// collapsed.
 
 export interface MarkdownBild {
   aktiv: boolean;
@@ -12,16 +15,29 @@ export interface MarkdownBild {
   annotationen: { typ: string; text?: string }[];
 }
 
-export function erzeugeMarkdown(bilder: MarkdownBild[]): string {
-  return bilder.filter(b => b.aktiv).map(bildBlock).join("\n\n");
+export const BILD_VORLAGE_STANDARD = "##### {{title}}\n![[{{file}}]]\n{{footnotes}}\n\n{{note}}";
+
+export function erzeugeMarkdown(bilder: MarkdownBild[], vorlage: string = BILD_VORLAGE_STANDARD): string {
+  const v = vorlage.trim() ? vorlage : BILD_VORLAGE_STANDARD;
+  return bilder.filter(b => b.aktiv).map(b => bildBlock(b, v)).join("\n\n");
 }
 
-function bildBlock(b: MarkdownBild): string {
-  const zeilen: string[] = [];
-  if (b.titel && b.titel.trim()) zeilen.push(`##### ${b.titel.trim()}`);
-  zeilen.push(`![[${b.exportname}]]`);
-  b.annotationen.filter(a => a.typ === "nummer").forEach((a, i) => zeilen.push(`${i + 1}. ${a.text || ""}`));
-  let block = zeilen.join("\n");
-  if (b.notiz && b.notiz.trim()) block += "\n\n" + b.notiz.trim();
-  return block;
+function bildBlock(b: MarkdownBild, vorlage: string): string {
+  const footnotes = b.annotationen.filter(a => a.typ === "nummer")
+    .map((a, i) => `${i + 1}. ${a.text || ""}`).join("\n");
+  return fuelleVorlage(vorlage, {
+    title: (b.titel || "").trim(),
+    file: b.exportname,
+    footnotes,
+    note: (b.notiz || "").trim(),
+  });
+}
+
+export function fuelleVorlage(vorlage: string, werte: Record<string, string>): string {
+  const zeilen = vorlage.split("\n").map(zeile => {
+    const namen = [...zeile.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]).filter(n => n in werte);
+    if (namen.length > 0 && namen.every(n => !werte[n])) return null;
+    return zeile.replace(/\{\{(\w+)\}\}/g, (ganz, n: string) => (n in werte ? werte[n] : ganz));
+  }).filter((z): z is string => z !== null);
+  return zeilen.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -44,11 +44,12 @@ export interface ExportOptionen {
   maxKante: number;   // 0 = Original
   qualitaet: number;  // JPEG 0.7-1.0
   praefix: string;    // zusaetzlicher Praefix hinter dem Datum
-  eigenerName: string; // ersetzt Originalnamen + laufende Nummer
+  eigenerName: string; // ersetzt Datum + Praefix komplett (Name + laufende Nummer)
+  notizTitel?: string; // Dateiname (= Titel) einer NEUEN Notiz; leer = Namensmuster aus den Einstellungen
 }
 
 export const FARBPALETTE = ["#5A5A5A", "#FFFFFF", "#FFB067", "#4EA1FF"]; // Dunkelgrau, Weiss, Orange (pastell), Blau
 export const FARBNAMEN: Record<string, string> = {
-  "#5A5A5A": "Dunkelgrau", "#FFFFFF": "Weiß", "#FFB067": "Orange", "#4EA1FF": "Blau",
+  "#5A5A5A": "Dark grey", "#FFFFFF": "White", "#FFB067": "Orange", "#4EA1FF": "Blue",
 };
 export const EDITOR_BREITE_STANDARD = 700; // Obsidian-Standardbreite fuer Notizen

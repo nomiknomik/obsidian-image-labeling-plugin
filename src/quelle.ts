@@ -30,7 +30,7 @@ export function bildElementLaden(blob: Blob, urls: Set<string>): Promise<HTMLIma
     urls.add(url); // wird beim Schliessen des Tabs bzw. Zuruecksetzen freigegeben
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => { URL.revokeObjectURL(url); urls.delete(url); reject(new Error("Bild konnte nicht geladen werden")); };
+    img.onerror = () => { URL.revokeObjectURL(url); urls.delete(url); reject(new Error("Image could not be loaded")); };
     img.src = url;
   });
 }
@@ -51,11 +51,11 @@ export function platzhalterBild(breite: number, hoehe: number, dateiname: string
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(dateiname, b / 2, h / 2 - b / 30);
-    ctx.fillText("Original zuordnen", b / 2, h / 2 + b / 30);
+    ctx.fillText("Assign original", b / 2, h / 2 + b / 30);
   }
   return new Promise((resolve, reject) => canvas.toBlob(blob => {
     if (blob) resolve(bildElementLaden(blob, urls));
-    else reject(new Error("Platzhalter konnte nicht erzeugt werden"));
+    else reject(new Error("Placeholder could not be created"));
   }));
 }
 

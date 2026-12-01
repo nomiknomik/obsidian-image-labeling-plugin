@@ -79,8 +79,8 @@ class FileManager {
   constructor(private app: App) {}
   async getAvailablePathForAttachment(name: string) {
     const stamm = name.replace(/\.[^.]+$/, ""), end = name.slice(stamm.length);
-    let p = "Anhänge/" + name, n = 1;
-    while (this.app.vault.getAbstractFileByPath(p)) p = `Anhänge/${stamm} ${n++}${end}`;
+    let p = "Attachments/" + name, n = 1;
+    while (this.app.vault.getAbstractFileByPath(p)) p = `Attachments/${stamm} ${n++}${end}`;
     return p;
   }
   async renameFile(f: TFile, neu: string) { this.app.vault.umbenennen(f, neu); }

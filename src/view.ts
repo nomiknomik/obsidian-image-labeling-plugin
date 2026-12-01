@@ -1,5 +1,4 @@
-// Editor-Tab (ItemView). Entspricht dem UI-Block von index.html: Ereignis-
-// behandlung, Werkzeugleiste, Formularfelder, Knoepfe - ohne Fachlogik.
+// Editor tab (ItemView): event handling, toolbar, form fields, buttons - no domain logic.
 
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type OpBildLabelingPlugin from "./main";
@@ -16,8 +15,8 @@ import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug
 export const VIEW_TYP = "op-bild-labeling-editor";
 
 const WERKZEUGE: [Werkzeug, string][] = [
-  ["auswahl", "Auswahl"], ["pfeil", "Pfeil"], ["stern", "Stern"],
-  ["asterisk", "Asterisk"], ["nummer", "Nummer"], ["text", "Text"],
+  ["auswahl", "Select"], ["pfeil", "Arrow"], ["stern", "Star"],
+  ["asterisk", "Asterisk"], ["nummer", "Number"], ["text", "Text"],
 ];
 
 export class OpBildView extends ItemView {
@@ -28,6 +27,7 @@ export class OpBildView extends ItemView {
   private ctx!: CanvasRenderingContext2D;
   private markdownManuell = false;
   private beschaeftigt = false;
+  private leerHalten = false; // space held: drag moves elements regardless of the tool
 
   constructor(leaf: WorkspaceLeaf, private plugin: OpBildLabelingPlugin) {
     super(leaf);
@@ -49,7 +49,7 @@ export class OpBildView extends ItemView {
 
   async onClose(): Promise<void> {
     if (this.state?.schmutzig && this.state.bilder.length) {
-      new Notice("Image Labeling: ungespeicherte Änderungen wurden verworfen.");
+      new Notice("Image Labeling: unsaved changes were discarded.");
     }
     this.urlsFreigeben();
   }
@@ -70,21 +70,21 @@ export class OpBildView extends ItemView {
     const kopf = root.createDiv("opbl-kopf");
     const dateiInput = kopf.createEl("input", { type: "file", attr: { accept: "image/jpeg,image/png,.jpg,.jpeg,.png", multiple: "" } });
     dateiInput.hide();
-    const btnLaden = kopf.createEl("button", { text: "Bilder laden…", cls: "mod-cta" });
-    btnLaden.title = "Bilder aus einem beliebigen Ordner (auch außerhalb des Vaults) auswählen";
+    const btnLaden = kopf.createEl("button", { text: "Load images…", cls: "mod-cta" });
+    btnLaden.title = "Pick images from any folder (also outside the vault)";
     btnLaden.onclick = () => { this.dateiAuswahlModus = "import"; dateiInput.click(); };
     dateiInput.onchange = () => {
       const dateien = Array.from(dateiInput.files || []);
       dateiInput.value = "";
-      if (this.dateiAuswahlModus === "originale") void this.originaleZuordnen(dateien).then(z => { if (!z.size) new Notice("Keine passenden Dateinamen gefunden."); });
+      if (this.dateiAuswahlModus === "originale") void this.originaleZuordnen(dateien).then(z => { if (!z.size) new Notice("No matching file names found."); });
       else void this.dateienImportieren(dateien);
     };
-    const btnOriginale = kopf.createEl("button", { text: "Originale suchen…" });
-    btnOriginale.title = "Originalbilder nach dem Wiederöffnen per Dateiname zuordnen, um die Annotationen zu bearbeiten";
+    const btnOriginale = kopf.createEl("button", { text: "Find originals…" });
+    btnOriginale.title = "Match the original images by file name after reopening so annotations can be edited";
     btnOriginale.onclick = () => { this.dateiAuswahlModus = "originale"; dateiInput.click(); };
     this.el.btnOriginale = btnOriginale;
-    const btnAusNotiz = kopf.createEl("button", { text: "Aus Notiz laden…" });
-    btnAusNotiz.title = "Einen früher gespeicherten Bilderblock aus einer Notiz wieder öffnen";
+    const btnAusNotiz = kopf.createEl("button", { text: "Load from note…" });
+    btnAusNotiz.title = "Reopen an image block saved earlier from a note";
     btnAusNotiz.onclick = async () => {
       const datei = this.plugin.letzteMarkdownDatei();
       const bloecke = datei ? await bloeckeFinden(await this.app.vault.cachedRead(datei)) : [];
@@ -92,11 +92,11 @@ export class OpBildView extends ItemView {
       const gewaehlt = await notizWaehlen(this.app);
       if (gewaehlt) await this.ausNotizLaden(gewaehlt);
     };
-    const btnReset = kopf.createEl("button", { text: "Zurücksetzen" });
-    btnReset.title = "Alle geladenen Bilder und Annotationen verwerfen";
+    const btnReset = kopf.createEl("button", { text: "Reset" });
+    btnReset.title = "Discard all loaded images and annotations";
     btnReset.onclick = async () => {
       if (!this.state.bilder.length) return;
-      if (await bestaetigen(this.app, "Zurücksetzen", "Alle geladenen Bilder und Annotationen wirklich verwerfen? Nicht widerruflich (bereits gespeicherte Bilder und Notizen bleiben erhalten).", "Verwerfen")) {
+      if (await bestaetigen(this.app, "Reset", "Really discard all loaded images and annotations? This cannot be undone (images and notes already saved are kept).", "Discard")) {
         this.zuruecksetzen();
       }
     };
@@ -110,36 +110,36 @@ export class OpBildView extends ItemView {
     // Filmstreifen
     const film = haupt.createDiv("opbl-filmstreifen");
     const sortLeiste = film.createDiv("opbl-sortier-leiste");
-    sortLeiste.createEl("label", { text: "Sortierung" });
+    sortLeiste.createEl("label", { text: "Sort by" });
     const sortSelect = sortLeiste.createEl("select", { cls: "dropdown" });
-    ([["exif", "EXIF-Aufnahmezeit"], ["dateiname", "Dateiname"], ["dateidatum", "Dateidatum"], ["unsortiert", "Unsortiert (wie geladen)"]] as [SortierModus, string][])
+    ([["exif", "EXIF capture time"], ["dateiname", "File name"], ["dateidatum", "File date"], ["unsortiert", "Unsorted (as loaded)"]] as [SortierModus, string][])
       .forEach(([v, t]) => sortSelect.createEl("option", { value: v, text: t }));
     sortSelect.value = this.state.sortierModus;
     sortSelect.onchange = () => this.state.sortierModusSetzen(sortSelect.value as SortierModus);
     this.el.sortierung = sortSelect;
-    this.el.filmLeer = film.createDiv({ cls: "opbl-film-leer", text: "Bilder per „Bilder laden…“ oder per Ziehen aus Explorer/Finder hinzufügen." });
+    this.el.filmLeer = film.createDiv({ cls: "opbl-film-leer", text: "Add images via \"Load images…\" or by dragging them in from Explorer/Finder." });
     this.el.film = film;
     sortierbarMachen(film, () => Array.from(film.querySelectorAll<HTMLElement>(".opbl-miniatur")), (v, n) => this.state.bildVerschieben(v, n));
 
     // Editor
     const editor = haupt.createDiv("opbl-editor");
     const ansicht = editor.createDiv("opbl-ansicht-leiste");
-    ansicht.createEl("label", { text: "Ansicht-Breite" });
+    ansicht.createEl("label", { text: "View width" });
     const breite = ansicht.createEl("input", { type: "range", attr: { min: "300", max: "2000", step: "50" } });
     breite.value = String(this.state.editorBreite);
     this.el.breiteWert = ansicht.createSpan({ cls: "opbl-breite-wert" });
     breite.oninput = () => this.state.editorBreiteSetzen(Number(breite.value));
-    ansicht.createSpan({ cls: "opbl-dim", text: "(700 px = Obsidian-Notizbreite)" });
+    ansicht.createSpan({ cls: "opbl-dim", text: "(700 px = Obsidian note width)" });
     this.el.originalHinweis = ansicht.createSpan({ cls: "opbl-warnung" });
 
     const wrapper = editor.createDiv("opbl-canvas-wrapper");
     this.canvas = wrapper.createEl("canvas", { cls: "opbl-canvas" });
     const ctx = this.canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas nicht verfügbar");
+    if (!ctx) throw new Error("Canvas not available");
     this.ctx = ctx;
     this.el.leer = wrapper.createDiv({ cls: "opbl-leer-hinweis" });
-    this.el.leer.createDiv({ text: "Kein Bild ausgewählt." });
-    this.el.leer.createDiv({ text: "Bilder links laden oder hierher ziehen." });
+    this.el.leer.createDiv({ text: "No image selected." });
+    this.el.leer.createDiv({ text: "Load images on the left or drag them here." });
 
     const wz = editor.createDiv("opbl-werkzeugleiste");
     this.el.wz = wz;
@@ -155,80 +155,84 @@ export class OpBildView extends ItemView {
     });
     this.el.swatches = swatches;
     wz.createDiv("opbl-trenner");
-    const gLabel = wz.createEl("label", { cls: "opbl-groesse", text: "Größe " });
+    const gLabel = wz.createEl("label", { cls: "opbl-groesse", text: "Size " });
     const groesse = gLabel.createEl("input", { type: "range", attr: { min: "0.4", max: "3", step: "0.1" } });
     groesse.value = String(this.state.neueGroesse);
     groesse.oninput = () => this.state.groesseSetzen(Number(groesse.value));
     this.el.groesse = groesse;
     wz.createDiv("opbl-trenner");
-    const btnLoeschen = wz.createEl("button", { text: "Löschen" });
-    btnLoeschen.title = "Ausgewählte Annotation löschen (Entf)";
+    const btnLoeschen = wz.createEl("button", { text: "Delete" });
+    btnLoeschen.title = "Delete selected annotation (Del)";
     btnLoeschen.onclick = () => this.auswahlLoeschen();
     const btnUndo = wz.createEl("button", { text: "⟲ Undo" });
-    btnUndo.title = "Rückgängig (Strg/Cmd+Z)";
+    btnUndo.title = "Undo (Ctrl/Cmd+Z)";
     btnUndo.onclick = () => this.state.undo();
     const btnRedo = wz.createEl("button", { text: "⟳ Redo" });
-    btnRedo.title = "Wiederholen (Strg/Cmd+Umschalt+Z)";
+    btnRedo.title = "Redo (Ctrl/Cmd+Shift+Z)";
     btnRedo.onclick = () => this.state.redo();
     Object.assign(this.el, { btnLoeschen, btnUndo, btnRedo });
 
     const felder = editor.createDiv("opbl-felder");
     const g1 = felder.createDiv("opbl-feld-gruppe");
-    g1.createEl("label", { text: "Titel" });
+    g1.createEl("label", { text: "Title" });
     const titel = g1.createEl("input", { type: "text", attr: { placeholder: "optional" } });
     titel.oninput = () => { const b = this.state.aktivesBild(); if (b) this.state.titelSetzen(b.id, titel.value); };
     const g2 = felder.createDiv("opbl-feld-gruppe");
-    g2.createEl("label", { text: "Notiz" });
-    const notiz = g2.createEl("textarea", { attr: { placeholder: "optional, mehrzeilig" } });
+    g2.createEl("label", { text: "Note" });
+    const notiz = g2.createEl("textarea", { attr: { placeholder: "optional, multi-line" } });
     notiz.oninput = () => { const b = this.state.aktivesBild(); if (b) this.state.notizSetzen(b.id, notiz.value); };
     const g3 = felder.createDiv("opbl-feld-gruppe opbl-fussnoten-gruppe");
-    g3.createEl("label", { text: "Fußnoten (aus Nummern-Markern)" });
+    g3.createEl("label", { text: "Footnotes (from number markers)" });
     this.el.fussnoten = g3.createDiv("opbl-fussnoten");
     Object.assign(this.el, { titel, notiz });
 
     // Ausgabe
     const ausgabe = root.createDiv("opbl-ausgabe");
     const opt = ausgabe.createDiv("opbl-export-optionen");
-    const lk = opt.createEl("label", { text: "Lange Kante" });
+    const lk = opt.createEl("label", { text: "Long edge" });
     const maxKante = lk.createEl("select", { cls: "dropdown" });
     [["0", "Original"], ["3000", "3000 px"], ["2000", "2000 px"], ["1600", "1600 px"]].forEach(([v, t]) => maxKante.createEl("option", { value: v, text: t }));
     maxKante.onchange = () => { this.state.exportOptionen.maxKante = Number(maxKante.value); this.state.schmutzig = true; };
-    const ql = opt.createEl("label", { text: "Qualität " });
+    const ql = opt.createEl("label", { text: "Quality " });
     const qualWert = ql.createSpan({ cls: "opbl-dim" });
     const qualitaet = ql.createEl("input", { type: "range", attr: { min: "0.7", max: "1", step: "0.01" } });
     qualitaet.oninput = () => { this.state.exportOptionen.qualitaet = Number(qualitaet.value); this.state.schmutzig = true; qualWert.setText(qualitaet.value); };
-    const pl = opt.createEl("label", { text: "Zusätzlicher Präfix (optional)" });
-    pl.title = "Der Dateiname beginnt immer mit dem Datum (Kollisionsschutz). Dieser Text ist ein optionaler Zusatz dahinter.";
-    const praefix = pl.createEl("input", { type: "text", attr: { placeholder: "z. B. OP1" } });
+    const nt = opt.createEl("label", { text: "Note title (new note)" });
+    nt.title = "File name (= title) of a NEW note. Empty = name pattern from the settings.";
+    const notizTitel = nt.createEl("input", { type: "text", attr: { placeholder: "e.g. Appendectomy" } });
+    notizTitel.oninput = () => this.state.notizTitelSetzen(notizTitel.value);
+    const pl = opt.createEl("label", { text: "Prefix (optional)" });
+    pl.title = "File names are today's date + optional prefix + running number, e.g. 2026-12-01_OP1_01.jpg. Original names are always replaced.";
+    const praefix = pl.createEl("input", { type: "text", attr: { placeholder: "e.g. OP1" } });
     praefix.oninput = () => this.state.praefixSetzen(praefix.value);
-    const en = opt.createEl("label", { text: "Eigener Dateiname" });
-    en.title = "Ersetzt den Originalnamen komplett durch diesen Namen + laufende Nummer (z. B. Appendektomie_01.jpg). Wenn gesetzt, werden Datum und Präfix ignoriert.";
-    const eigenerName = en.createEl("input", { type: "text", attr: { placeholder: "z. B. Appendektomie" } });
+    const en = opt.createEl("label", { text: "Custom file name" });
+    en.title = "Replaces date and prefix with this name + running number (e.g. Appendectomy_01.jpg).";
+    const eigenerName = en.createEl("input", { type: "text", attr: { placeholder: "e.g. Appendectomy" } });
     eigenerName.oninput = () => this.state.eigenerNameSetzen(eigenerName.value);
     this.el.namensVorschau = opt.createDiv("opbl-namens-vorschau");
-    Object.assign(this.el, { maxKante, qualitaet, qualWert, praefix, eigenerName });
+    Object.assign(this.el, { maxKante, qualitaet, qualWert, praefix, eigenerName, notizTitel });
 
     const mdBereich = ausgabe.createDiv("opbl-markdown-bereich");
-    const md = mdBereich.createEl("textarea", { cls: "opbl-markdown", attr: { placeholder: "Markdown erscheint hier, sobald mindestens ein Bild aktiv ist. Frei editierbar." } });
+    const md = mdBereich.createEl("textarea", { cls: "opbl-markdown", attr: { placeholder: "Markdown appears here as soon as at least one image is active. Freely editable." } });
     md.oninput = () => (this.markdownManuell = true);
     this.el.markdown = md;
     const mdKnoepfe = mdBereich.createDiv("opbl-knopfreihe");
-    const btnNeu = mdKnoepfe.createEl("button", { text: "Neu erzeugen" });
-    btnNeu.title = "Verwirft manuelle Änderungen und erzeugt den Markdown-Text neu aus Titel/Notiz/Nummern";
+    const btnNeu = mdKnoepfe.createEl("button", { text: "Regenerate" });
+    btnNeu.title = "Discards manual edits and regenerates the Markdown from titles, notes and numbers";
     btnNeu.onclick = () => { this.markdownManuell = false; this.markdownAktualisieren(); };
     this.el.mdHinweis = mdKnoepfe.createSpan({ cls: "opbl-dim" });
 
     const sp = ausgabe.createDiv("opbl-speichern");
-    sp.createDiv({ cls: "opbl-speichern-titel", text: "Speichern in den Vault" });
+    sp.createDiv({ cls: "opbl-speichern-titel", text: "Save to vault" });
     const btnUrsprung = sp.createEl("button", { cls: "mod-cta" });
     btnUrsprung.onclick = () => this.speichernNach("ursprung");
-    const btnNeueNotiz = sp.createEl("button", { text: "Als neue Notiz" });
-    btnNeueNotiz.title = "Bilder speichern und eine neue Notiz (aus der Vorlage in den Einstellungen) anlegen";
+    const btnNeueNotiz = sp.createEl("button", { text: "As new note" });
+    btnNeueNotiz.title = "Save the images and create a new note (from the template in the settings)";
     btnNeueNotiz.onclick = () => this.speichernNach("neu");
-    const btnAktuell = sp.createEl("button", { text: "In aktuelle Notiz" });
+    const btnAktuell = sp.createEl("button", { text: "Into current note" });
     btnAktuell.onclick = () => this.speichernNach("aktuell");
-    const btnWaehlen = sp.createEl("button", { text: "In Notiz wählen…" });
-    btnWaehlen.title = "Bilder speichern und Block am Ende einer frei gewählten Notiz einfügen";
+    const btnWaehlen = sp.createEl("button", { text: "Into chosen note…" });
+    btnWaehlen.title = "Save the images and insert the block at the end of a note you choose";
     btnWaehlen.onclick = () => this.speichernNach("waehlen");
     Object.assign(this.el, { btnUrsprung, btnNeueNotiz, btnAktuell, btnWaehlen });
 
@@ -250,13 +254,13 @@ export class OpBildView extends ItemView {
       bilder = bilder.filter(f => !zugeordnet.has(f));
     }
     if (!bilder.length) return;
-    this.status(`Lade ${bilder.length} Bild(er)…`);
+    this.status(`Loading ${bilder.length} image(s)…`);
     const neue: Bild[] = [];
     for (const f of bilder) {
       try {
         neue.push(await bildAusDatei(f, this.state.neueBildId(), this.urls));
       } catch {
-        new Notice(`„${f.name}“ konnte nicht gelesen werden.`);
+        new Notice(`"${f.name}" could not be read.`);
       }
     }
     this.state.bilderHinzufuegen(neue);
@@ -279,7 +283,7 @@ export class OpBildView extends ItemView {
       } catch { /* ungueltige Datei - ueberspringen */ }
     }
     const rest = this.state.bilder.filter(b => b.originalFehlt).length;
-    if (verwendet.size) new Notice(`${verwendet.size} Original(e) zugeordnet` + (rest ? `, ${rest} fehlen noch.` : "."));
+    if (verwendet.size) new Notice(`${verwendet.size} original(s) matched` + (rest ? `, ${rest} still missing.` : "."));
     this.state.aendern();
     return verwendet;
   }
@@ -288,17 +292,17 @@ export class OpBildView extends ItemView {
   async ausNotizLaden(datei: TFile, block?: GefundenerBlock): Promise<void> {
     if (!block) {
       const bloecke = await bloeckeFinden(await this.app.vault.read(datei));
-      if (!bloecke.length) { new Notice(`In „${datei.basename}“ wurde kein Bilderblock gefunden.`); return; }
+      if (!bloecke.length) { new Notice(`No image block found in "${datei.basename}".`); return; }
       const gewaehlt = bloecke.length === 1 ? bloecke[0] : await blockWaehlen(this.app, bloecke);
       if (!gewaehlt) return;
       block = gewaehlt;
     }
     const daten = block.daten;
-    if (!daten) { new Notice("Die Projektdaten in diesem Block sind beschädigt und können nicht gelesen werden."); return; }
+    if (!daten) { new Notice("The project data in this block is damaged and cannot be read."); return; }
     if (this.state.schmutzig && this.state.bilder.length &&
-      !(await bestaetigen(this.app, "Projekt ersetzen", "Das aktuelle, ungespeicherte Projekt wird verworfen.", "Verwerfen"))) return;
+      !(await bestaetigen(this.app, "Replace project", "The current, unsaved project will be discarded.", "Discard"))) return;
 
-    this.status("Lade Projekt aus Notiz…");
+    this.status("Loading project from note…");
     this.zuruecksetzen(false);
     const s = this.state;
     s.projektId = daten.projektId;
@@ -344,22 +348,25 @@ export class OpBildView extends ItemView {
     const text = await this.app.vault.read(datei);
     const aktuell = (await bloeckeFinden(text)).find(b => b.projektId === daten.projektId);
     const innen = aktuell ? this.blockInhalt(text.slice(aktuell.start, aktuell.ende)) : "";
-    const generiert = erzeugeMarkdown(s.bilder);
+    const generiert = erzeugeMarkdown(s.bilder, this.plugin.einstellungen.markdownVorlage);
     this.markdownManuell = !!innen && innen.trim() !== generiert.trim();
     if (this.markdownManuell) (this.el.markdown as HTMLTextAreaElement).value = innen;
 
     s.aendern();
     this.status("");
-    const teile = [`Projekt aus „${datei.basename}“ geladen: ${s.bilder.length} Bild(er)`];
-    if (fehlendeOriginale) teile.push("Zum Bearbeiten der Annotationen die Originalbilder hierher ziehen oder „Originale suchen…“ (Zuordnung über den Dateinamen)");
-    if (verloren) teile.push(`${verloren} gespeicherte(s) Bild(er) nicht mehr im Vault – grauer Platzhalter`);
-    if (this.markdownManuell) teile.push("Markdown aus der Notiz übernommen (von Hand bearbeitet)");
+    const teile = [`Project loaded from "${datei.basename}": ${s.bilder.length} image(s)`];
+    if (fehlendeOriginale) teile.push("To edit annotations, drag the original images here or use \"Find originals…\" (matched by file name)");
+    if (verloren) teile.push(`${verloren} saved image(s) no longer in the vault - grey placeholder`);
+    if (this.markdownManuell) teile.push("Markdown taken from the note (hand-edited)");
     new Notice(teile.join(". ") + ".", 8000);
   }
 
+  // Text between the start comment line and the end comment line
+  // (the collapsed data callout after the end comment is not part of it).
   private blockInhalt(block: string): string {
     const zeilen = block.split("\n");
-    return zeilen.slice(1, -1).join("\n");
+    const ende = zeilen.findIndex((z, i) => i > 0 && z.startsWith("%%/op-bild-labeling"));
+    return zeilen.slice(1, ende === -1 ? zeilen.length - 1 : ende).join("\n");
   }
 
   private zuruecksetzen(benachrichtigen = true): void {
@@ -373,21 +380,21 @@ export class OpBildView extends ItemView {
   // ---------------------------------------------------------------- Speichern
   private async speichernNach(art: "ursprung" | "neu" | "aktuell" | "waehlen"): Promise<void> {
     if (this.beschaeftigt) return;
-    if (!this.state.bilder.some(b => b.aktiv)) { new Notice("Kein aktives Bild zum Speichern."); return; }
+    if (!this.state.bilder.some(b => b.aktiv)) { new Notice("No active image to save."); return; }
     let ziel: Ziel;
     if (art === "neu") ziel = { art: "neu" };
     else if (art === "ursprung") {
       const f = this.state.zielNotizPfad ? this.app.vault.getAbstractFileByPath(this.state.zielNotizPfad) : null;
-      if (!(f instanceof TFile)) { new Notice("Die Ursprungsnotiz existiert nicht mehr."); return; }
+      if (!(f instanceof TFile)) { new Notice("The source note no longer exists."); return; }
       ziel = { art: "notiz", datei: f, editor: this.plugin.offeneMarkdownView(f) };
     } else if (art === "aktuell") {
       const f = this.plugin.letzteMarkdownDatei();
-      if (!f) { new Notice("Keine geöffnete Notiz gefunden. Bitte zuerst eine Notiz öffnen oder „In Notiz wählen…“ nutzen."); return; }
+      if (!f) { new Notice("No open note found. Open a note first or use \"Into chosen note…\"."); return; }
       ziel = { art: "notiz", datei: f, editor: this.plugin.offeneMarkdownView(f) };
     } else {
       const f = await notizWaehlen(this.app);
       if (!f) return;
-      // Bewusst ohne Editor: Block wird am Ende angehaengt (bzw. ersetzt).
+      // Deliberately without editor: the block is appended (or replaced).
       ziel = { art: "notiz", datei: f, editor: null };
     }
 
@@ -396,13 +403,13 @@ export class OpBildView extends ItemView {
       const md = (this.el.markdown as HTMLTextAreaElement).value;
       const erg = await speichern(this.app, this.state, this.plugin.einstellungen, md, ziel, t => this.status(t));
       if (this.markdownManuell) (this.el.markdown as HTMLTextAreaElement).value = erg.markdownFeld;
-      new Notice(`${erg.bilderGeschrieben} Bild(er) gespeichert` +
-        (erg.bilderUebersprungen ? `, ${erg.bilderUebersprungen} unverändert (Original fehlt)` : "") +
-        ` → „${erg.notiz.basename}“.`);
+      new Notice(`${erg.bilderGeschrieben} image(s) saved` +
+        (erg.bilderUebersprungen ? `, ${erg.bilderUebersprungen} unchanged (original missing)` : "") +
+        ` → "${erg.notiz.basename}".`);
       if (art === "neu") await this.app.workspace.getLeaf("tab").openFile(erg.notiz);
     } catch (e) {
-      console.error("Image Labeling: Speichern fehlgeschlagen", e);
-      new Notice("Speichern fehlgeschlagen: " + (e instanceof Error ? e.message : String(e)), 10000);
+      console.error("Image Labeling: saving failed", e);
+      new Notice("Saving failed: " + (e instanceof Error ? e.message : String(e)), 10000);
     } finally {
       this.beschaeftigt = false;
       this.status("");
@@ -417,19 +424,19 @@ export class OpBildView extends ItemView {
     const datei = pfad ? this.app.vault.getAbstractFileByPath(pfad) : null;
     ursprung.toggle(datei instanceof TFile);
     if (datei instanceof TFile) {
-      ursprung.setText(`In „${datei.basename}“ aktualisieren`);
-      ursprung.title = "Bilder überschreiben und den Bilderblock in dieser Notiz ersetzen";
+      ursprung.setText(`Update in "${datei.basename}"`);
+      ursprung.title = "Overwrite the images and replace the image block in this note";
     }
     const aktuell = this.plugin.letzteMarkdownDatei();
-    this.el.btnAktuell.setText(aktuell ? `In aktuelle Notiz („${aktuell.basename}“)` : "In aktuelle Notiz");
-    this.el.btnAktuell.title = "Bilder speichern und Block an der Cursorposition der zuletzt geöffneten Notiz einfügen";
+    this.el.btnAktuell.setText(aktuell ? `Into current note ("${aktuell.basename}")` : "Into current note");
+    this.el.btnAktuell.title = "Save the images and insert the block at the cursor of the most recently opened note";
     (this.el.btnAktuell as HTMLButtonElement).disabled = !aktuell;
     const leer = !this.state.bilder.some(b => b.aktiv);
     [this.el.btnUrsprung, this.el.btnNeueNotiz, this.el.btnAktuell, this.el.btnWaehlen].forEach(b => {
       if (leer || this.beschaeftigt) (b as HTMLButtonElement).disabled = true;
       else if (b !== this.el.btnAktuell) (b as HTMLButtonElement).disabled = false;
     });
-    this.el.ziel.setText(datei instanceof TFile ? `Verknüpft mit: ${datei.basename}` : "");
+    this.el.ziel.setText(datei instanceof TFile ? `Linked to: ${datei.basename}` : "");
   }
 
   // ---------------------------------------------------------------- Neuzeichnen
@@ -461,11 +468,11 @@ export class OpBildView extends ItemView {
       const zeile = el.createDiv("opbl-miniatur-zeile");
       const cb = zeile.createEl("input", { type: "checkbox" });
       cb.checked = b.aktiv;
-      cb.title = "Abgewählte Bilder werden nicht gespeichert und erscheinen nicht im Markdown";
+      cb.title = "Deselected images are not saved and do not appear in the Markdown";
       cb.addEventListener("click", ev => { ev.stopPropagation(); this.state.bildAktivToggeln(b.id); });
       zeile.createSpan({ cls: "opbl-miniatur-index", text: String(index + 1) });
-      if (b.originalFehlt) zeile.createSpan({ cls: "opbl-warnung", text: "⛓", attr: { title: "Original nicht zugeordnet – nur Titel/Notiz/Reihenfolge änderbar" } });
-      else if (!b.hatExif) zeile.createSpan({ cls: "opbl-warnung", text: "⚠", attr: { title: "Kein EXIF-Zeitstempel, sortiert nach Dateidatum/-name" } });
+      if (b.originalFehlt) zeile.createSpan({ cls: "opbl-warnung", text: "⛓", attr: { title: "Original not matched - only title/note/order can be changed" } });
+      else if (!b.hatExif) zeile.createSpan({ cls: "opbl-warnung", text: "⚠", attr: { title: "No EXIF timestamp, sorted by file date/name" } });
       el.title = b.dateiname;
       el.addEventListener("click", ev => {
         if ((ev.target as HTMLElement).tagName === "INPUT") return;
@@ -499,7 +506,7 @@ export class OpBildView extends ItemView {
     zeichneBild(this.ctx, b, zielBreite, zielHoehe, !b.originalFehlt);
     this.auswahlMarkieren(b, zielBreite, zielHoehe);
     c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl");
-    this.el.originalHinweis.setText(b.originalFehlt ? "Original nicht zugeordnet – Annotationen gesperrt. Original hierher ziehen oder „Originale suchen…“." : "");
+    this.el.originalHinweis.setText(b.originalFehlt ? "Original not matched - annotations locked. Drag the original here or use \"Find originals…\"." : "");
   }
 
   // Dezente Markierung der ausgewaehlten Annotation (nur Ansicht, nie Export).
@@ -532,9 +539,9 @@ export class OpBildView extends ItemView {
     fn.empty();
     if (!b) return;
     const nummern = b.annotationen.filter(a => a.typ === "nummer");
-    if (!nummern.length) { fn.setText("Keine Nummern-Marker gesetzt."); return; }
+    if (!nummern.length) { fn.setText("No number markers set."); return; }
     const ol = fn.createEl("ol");
-    nummern.forEach(a => ol.createEl("li", { text: (a as { text?: string }).text || "(ohne Text)" }));
+    nummern.forEach(a => ol.createEl("li", { text: (a as { text?: string }).text || "(no text)" }));
   }
 
   private werkzeugleisteAktualisieren(): void {
@@ -555,8 +562,8 @@ export class OpBildView extends ItemView {
   // Neuerzeugung mehr, bis "Neu erzeugen" geklickt wird.
   private markdownAktualisieren(): void {
     const feld = this.el.markdown as HTMLTextAreaElement;
-    if (!this.markdownManuell) feld.value = erzeugeMarkdown(this.state.bilder);
-    this.el.mdHinweis.setText(this.markdownManuell ? "Von Hand bearbeitet – wird nicht mehr automatisch aktualisiert." : "");
+    if (!this.markdownManuell) feld.value = erzeugeMarkdown(this.state.bilder, this.plugin.einstellungen.markdownVorlage);
+    this.el.mdHinweis.setText(this.markdownManuell ? "Edited by hand - no longer updated automatically." : "");
   }
 
   private optionenAktualisieren(): void {
@@ -571,8 +578,9 @@ export class OpBildView extends ItemView {
     this.el.qualWert.setText(String(o.qualitaet));
     setze(this.el.praefix, o.praefix || "");
     setze(this.el.eigenerName, o.eigenerName || "");
+    setze(this.el.notizTitel, o.notizTitel || "");
     const erstes = this.state.bilder.find(b => b.aktiv);
-    this.el.namensVorschau.setText(erstes ? `Beispiel: ${erstes.exportname}` : "");
+    this.el.namensVorschau.setText(erstes ? `Example: ${erstes.exportname}` : "");
   }
 
   // ---------------------------------------------------------------- Canvas
@@ -597,8 +605,9 @@ export class OpBildView extends ItemView {
       const pos = relPos(ev);
       const s = this.state;
 
-      if (s.werkzeug === "auswahl") {
+      if (s.werkzeug === "auswahl" || this.leerHalten) {
         canvas.setPointerCapture(ev.pointerId);
+        canvas.addClass("opbl-verschiebt");
         // Bei ausgewaehltem Pfeil zuerst pruefen, ob ein Ende gegriffen wurde
         // (Richtung aendern statt ganzen Pfeil verschieben).
         const aktiverPfeil = b.annotationen.find(a => a.id === s.auswahlAnnotationId && a.typ === "pfeil");
@@ -624,6 +633,7 @@ export class OpBildView extends ItemView {
       if (s.werkzeug === "pfeil") {
         canvas.setPointerCapture(ev.pointerId);
         ziehStart = pos;
+        // The arrow tip sits at the first click; dragging pulls out the tail.
         neueAnnotation = { typ: "pfeil", id: s.neueAnnotationId(), von: pos, nach: pos, farbe: s.farbe, staerke: s.neueGroesse };
       } else if (s.werkzeug === "stern" || s.werkzeug === "asterisk") {
         canvas.setPointerCapture(ev.pointerId);
@@ -631,7 +641,7 @@ export class OpBildView extends ItemView {
         neueAnnotation = { typ: s.werkzeug, id: s.neueAnnotationId(), pos, farbe: s.farbe, groesse: s.neueGroesse };
       } else if (s.werkzeug === "nummer") {
         // Werkzeug bleibt aktiv - mehrere Strukturen hintereinander beschriften.
-        const text = await textAbfragen(this.app, "Bezeichnung der Struktur");
+        const text = await textAbfragen(this.app, "Label of the structure");
         if (text === null) return;
         const anzahl = b.annotationen.filter(a => a.typ === "nummer").length;
         s.annotationHinzufuegen(b.id, { typ: "nummer", id: s.neueAnnotationId(), pos, nummer: anzahl + 1, farbe: s.farbe, text, groesse: s.neueGroesse });
@@ -662,7 +672,7 @@ export class OpBildView extends ItemView {
         return;
       }
       if (neueAnnotation && neueAnnotation.typ === "pfeil") {
-        neueAnnotation.nach = pos;
+        neueAnnotation.von = pos;
         this.vorschau(b, neueAnnotation);
       } else if (neueAnnotation && ziehStart && (neueAnnotation.typ === "stern" || neueAnnotation.typ === "asterisk")) {
         const d = Math.hypot(pos[0] - ziehStart[0], pos[1] - ziehStart[1]);
@@ -674,6 +684,7 @@ export class OpBildView extends ItemView {
     this.registerDomEvent(canvas, "pointerup", (ev: PointerEvent) => {
       const b = this.state.aktivesBild();
       if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+      canvas.removeClass("opbl-verschiebt");
       if (bewegt) {
         bewegt = null;
       } else if (neueAnnotation && b) {
@@ -693,7 +704,7 @@ export class OpBildView extends ItemView {
       const treffer = [...b.annotationen].reverse().find(a => trefferAnnotation(a, pos));
       if (!treffer) return;
       if (treffer.typ === "text" || treffer.typ === "nummer") {
-        const neu = await textAbfragen(this.app, treffer.typ === "text" ? "Text bearbeiten" : "Bezeichnung bearbeiten", treffer.text);
+        const neu = await textAbfragen(this.app, treffer.typ === "text" ? "Edit text" : "Edit label", treffer.text);
         if (neu !== null) {
           this.state.beginneZiehGeste();
           this.state.annotationAktualisieren(b.id, treffer.id, { text: neu });
@@ -717,10 +728,20 @@ export class OpBildView extends ItemView {
     if (b && this.state.auswahlAnnotationId) this.state.annotationLoeschen(b.id, this.state.auswahlAnnotationId);
   }
 
+  private leerSetzen(an: boolean): void {
+    if (this.leerHalten === an) return;
+    this.leerHalten = an;
+    this.canvas.toggleClass("opbl-verschiebe-modus", an);
+  }
+
   private tastatur(): void {
+    // Holding space: elements can be dragged (the cursor turns into a hand).
+    this.registerDomEvent(this.contentEl, "keyup", (ev: KeyboardEvent) => { if (ev.code === "Space") this.leerSetzen(false); });
+    this.registerDomEvent(this.contentEl, "focusout", (ev: FocusEvent) => { if (!this.contentEl.contains(ev.relatedTarget as Node | null)) this.leerSetzen(false); });
     this.registerDomEvent(this.contentEl, "keydown", (ev: KeyboardEvent) => {
       const tag = ((ev.target as HTMLElement).tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (ev.code === "Space" && tag !== "button") { ev.preventDefault(); this.leerSetzen(true); return; }
       const mod = ev.ctrlKey || ev.metaKey;
       if (mod && ev.key.toLowerCase() === "z") {
         ev.preventDefault();

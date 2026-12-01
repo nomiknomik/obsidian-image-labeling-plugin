@@ -1,12 +1,11 @@
-// Ersetzt den ZipWriter des Browser-Tools: schreibt die annotierten Bilder
-// ueber die Vault-API in den Anhangsordner und fuegt den Markdown-Block
-// direkt in eine Notiz ein (neu aus Vorlage, aktuelle Notiz an der
-// Cursorposition, frei gewaehlte Notiz oder die Ursprungsnotiz).
+// Writes the annotated images through the vault API into the attachment
+// folder and inserts the Markdown block into a note (new from template,
+// current note at the cursor, any chosen note, or the note it came from).
 
 import { App, MarkdownView, normalizePath, TFile, TFolder } from "obsidian";
 import { bildAlsBytes } from "./renderer";
 import { heutigesDatum, ProjektState } from "./state";
-import { blockErsetzen, blockErzeugen, Projektdaten } from "./projektdaten";
+import { blockErsetzen, blockErzeugen, DATEN_VERSION, Projektdaten } from "./projektdaten";
 import type { PluginEinstellungen } from "./einstellungen";
 import type { Bild } from "./typen";
 
@@ -23,7 +22,7 @@ export interface SpeicherErgebnis {
 
 export function projektdatenAusState(state: ProjektState): Projektdaten {
   return {
-    v: 1,
+    v: DATEN_VERSION,
     projektId: state.projektId,
     datum: state.datum,
     sortierModus: state.sortierModus,
@@ -57,7 +56,7 @@ async function ordnerSicherstellen(app: App, ordner: string): Promise<void> {
   if (!ordner) return;
   const vorhanden = app.vault.getAbstractFileByPath(ordner);
   if (vorhanden instanceof TFolder) return;
-  if (vorhanden) throw new Error(`„${ordner}“ ist eine Datei, kein Ordner.`);
+  if (vorhanden) throw new Error(`"${ordner}" is a file, not a folder.`);
   await app.vault.createFolder(ordner);
 }
 
@@ -163,17 +162,25 @@ function linksAufloesen(app: App, state: ProjektState, markdown: string, notizPf
 }
 
 function namePlatzhalter(state: ProjektState): string {
-  return (state.exportOptionen.eigenerName || "").trim() || (state.exportOptionen.praefix || "").trim() || "OP-Bilder";
+  return (state.exportOptionen.eigenerName || "").trim() || (state.exportOptionen.praefix || "").trim() || "Images";
 }
 
+// Placeholders {{date}}, {{name}}, {{title}}, {{images}}; the German names
+// {{datum}} and {{bilder}} from earlier versions still work.
 function platzhalterErsetzen(vorlage: string, werte: Record<string, string>): string {
-  return vorlage.replace(/\{\{(\w+)\}\}/g, (ganz, schluessel: string) => (schluessel in werte ? werte[schluessel] : ganz));
+  const alias: Record<string, string> = { datum: "date", bilder: "images" };
+  return vorlage.replace(/\{\{(\w+)\}\}/g, (ganz, schluessel: string) => {
+    const k = alias[schluessel] ?? schluessel;
+    return k in werte ? werte[k] : ganz;
+  });
 }
 
 async function neueNotizPfad(app: App, einst: PluginEinstellungen, state: ProjektState): Promise<string> {
   const datum = state.datum || heutigesDatum();
-  const roh = platzhalterErsetzen(einst.neueNotizName, { datum, name: namePlatzhalter(state) });
-  const name = roh.replace(/[\\/:*?"<>|#^[\]]/g, "-").trim() || `${datum} OP-Bilder`;
+  // A note title entered in the editor wins over the name pattern.
+  const titel = (state.exportOptionen.notizTitel || "").trim();
+  const roh = titel || platzhalterErsetzen(einst.neueNotizName, { date: datum, name: namePlatzhalter(state), title: "" });
+  const name = roh.replace(/[\\/:*?"<>|#^[\]]/g, "-").trim() || `${datum} Images`;
   let ordner = einst.neueNotizOrdner ? normalizePath(einst.neueNotizOrdner) : app.fileManager.getNewFileParent("").path;
   if (ordner === "/") ordner = "";
   await ordnerSicherstellen(app, ordner);
@@ -185,7 +192,7 @@ async function vorlageLesen(app: App, einst: PluginEinstellungen): Promise<strin
   let pfad = normalizePath(einst.vorlagePfad);
   if (!pfad.endsWith(".md")) pfad += ".md";
   const f = app.vault.getAbstractFileByPath(pfad);
-  if (!(f instanceof TFile)) throw new Error(`Vorlage „${einst.vorlagePfad}“ nicht gefunden.`);
+  if (!(f instanceof TFile)) throw new Error(`Template "${einst.vorlagePfad}" not found.`);
   return app.vault.read(f);
 }
 
@@ -193,10 +200,9 @@ export async function speichern(
   app: App, state: ProjektState, einst: PluginEinstellungen, markdownFeld: string, ziel: Ziel,
   fortschritt: (t: string) => void = () => {},
 ): Promise<SpeicherErgebnis> {
-  if (!state.bilder.some(b => b.aktiv)) throw new Error("Kein aktives Bild.");
+  if (!state.bilder.some(b => b.aktiv)) throw new Error("No active image.");
 
-  // Datum beim ersten Speichern festschreiben (Kollisionsschutz bleibt, aber
-  // erneutes Speichern an einem anderen Tag benennt nicht alles um).
+  // Fix the date on first save so saving again on a later day does not rename everything.
   if (!state.datum) {
     state.datum = heutigesDatum();
     state.exportnamenAktualisieren();
@@ -206,8 +212,8 @@ export async function speichern(
 
   const { geschrieben, uebersprungen, umbenannt } = await bilderSchreiben(app, state, einst, notizPfad, fortschritt);
 
-  // Von Hand bearbeiteter Markdown (z.B. aus der Notiz uebernommen) kann noch
-  // alte Dateinamen enthalten - auf die neuen Exportnamen nachziehen.
+  // Hand-edited Markdown (e.g. taken over from the note) may still contain old
+  // file names - bring it up to date with the new export names.
   let markdownNeu = markdownFeld;
   for (const [alt, neu] of umbenannt) markdownNeu = markdownNeu.split(`![[${alt}]]`).join(`![[${neu}]]`);
 
@@ -217,10 +223,10 @@ export async function speichern(
   let notiz: TFile;
   if (ziel.art === "neu") {
     const vorlage = await vorlageLesen(app, einst);
-    const werte = { datum: state.datum, name: namePlatzhalter(state), bilder: block };
+    const werte = { date: state.datum, name: namePlatzhalter(state), title: (state.exportOptionen.notizTitel || "").trim(), images: block };
     let inhalt: string;
     if (vorlage === null) inhalt = block + "\n";
-    else if (vorlage.includes("{{bilder}}")) inhalt = platzhalterErsetzen(vorlage, werte);
+    else if (/\{\{(images|bilder)\}\}/.test(vorlage)) inhalt = platzhalterErsetzen(vorlage, werte);
     else inhalt = platzhalterErsetzen(vorlage, werte).replace(/\s*$/, "") + "\n\n" + block + "\n";
     notiz = await app.vault.create(notizPfad, inhalt);
   } else {

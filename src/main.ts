@@ -24,17 +24,17 @@ export default class OpBildLabelingPlugin extends Plugin {
     addIcon(ICON_ID, ICON_SVG);
     this.registerView(VIEW_TYP, leaf => new OpBildView(leaf, this));
 
-    this.addRibbonIcon(ICON_ID, "Image Labeling öffnen", () => void this.editorOeffnen());
+    this.addRibbonIcon(ICON_ID, "Open Image Labeling", () => void this.editorOeffnen());
 
     this.addCommand({
       id: "editor-oeffnen",
-      name: "Editor öffnen",
+      name: "Open editor",
       callback: () => void this.editorOeffnen(),
     });
 
     this.addCommand({
       id: "aus-notiz-bearbeiten",
-      name: "Bilderblock der aktuellen Notiz bearbeiten",
+      name: "Edit image block of the current note",
       checkCallback: (pruefen: boolean) => {
         const datei = this.letzteMarkdownDatei();
         if (!datei) return false;
@@ -45,7 +45,7 @@ export default class OpBildLabelingPlugin extends Plugin {
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, datei) => {
       if (!(datei instanceof TFile) || datei.extension !== "md") return;
-      menu.addItem(item => item.setTitle("Bilderblock bearbeiten (Image Labeling)").setIcon(ICON_ID)
+      menu.addItem(item => item.setTitle("Edit image block (Image Labeling)").setIcon(ICON_ID)
         .onClick(() => void this.ausNotizOeffnen(datei)));
     }));
 
@@ -102,7 +102,7 @@ export default class OpBildLabelingPlugin extends Plugin {
   async ausNotizOeffnen(datei: TFile): Promise<void> {
     const bloecke = await bloeckeFinden(await this.app.vault.read(datei));
     if (!bloecke.length) {
-      new Notice(`In „${datei.basename}“ wurde kein Bilderblock gefunden.`);
+      new Notice(`No image block found in "${datei.basename}".`);
       return;
     }
     this.letzteNotiz = datei;

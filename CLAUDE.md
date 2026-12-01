@@ -1,19 +1,18 @@
-# Regeln für dieses Repo
+# Rules for this repo
 
-**Öffentliches Repo – keine Patientendaten.**
-- Niemals echte Fotos (OP-Bilder, Kamera-/Handyfotos), Screenshots echter Notizen,
-  Patientennamen, Fallnummern oder Befundtexte committen – auch nicht in Tests, Issues,
-  Commit-Messages oder Beispielen.
-- Bilder nur: synthetische Fixtures in `tests/fixtures/` (≤ 20 kB, ohne Kamera-EXIF) und
-  Doku-Screenshots in `docs/screenshots/` (PNG, nur mit synthetischen Testbildern).
-- `.gitignore` blockt Bildformate außerhalb dieser Ordner; `npm run datenschutz` und die CI
-  prüfen das zusätzlich. Vor jedem Commit `npm run datenschutz` ausführen.
+**Public repo – no patient data.**
+- Never commit real photos (surgical images, camera/phone photos), screenshots of real notes,
+  patient names, case numbers or findings – not in tests, issues, commit messages or examples.
+- Images only: synthetic fixtures in `tests/fixtures/` (≤ 20 kB, no camera EXIF) and
+  documentation screenshots in `docs/screenshots/` (PNG, synthetic test images only).
+- `.gitignore` blocks image formats outside these folders; `npm run datenschutz` and CI check
+  this as well. Run `npm run datenschutz` before every commit.
 
-**Plugin-Regeln (Obsidian Plugin guidelines):** kein `innerHTML`, keine Inline-Styles per JS,
-`this.app` statt globalem `app`, kein unnötiges `console.log`, Sentence case in der UI,
-keine Netzwerkzugriffe (Datenschutz-Prämisse des Plugins).
+**Plugin rules (Obsidian plugin guidelines):** no `innerHTML`, no inline styles via JS,
+`this.app` instead of the global `app`, no needless `console.log`, sentence case in the UI,
+no network access (privacy premise of the plugin).
 
-**Release:** Version mit `npm version patch|minor|major --no-git-tag-version` erhöhen
-(aktualisiert manifest.json + versions.json), Abschnitt in `CHANGELOG.md` ergänzen, nach `main`
-bringen. Die GitHub Action baut, prüft und veröffentlicht das Release automatisch (Tag = Version,
-ohne `v`). Danach auf community.obsidian.md „Check for new releases“.
+**Release:** bump the version with `npm version patch|minor|major --no-git-tag-version`
+(updates manifest.json + versions.json), add a section to `CHANGELOG.md`, bring it to `main`.
+The GitHub Action builds, checks and publishes the release automatically (tag = version,
+without `v`). Afterwards click "Check for new releases" on community.obsidian.md.

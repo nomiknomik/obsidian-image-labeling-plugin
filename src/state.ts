@@ -81,7 +81,7 @@ export class ProjektState {
   editorBreite: number;
   sortierModus: SortierModus;
 
-  exportOptionen: ExportOptionen = { maxKante: 0, qualitaet: 0.92, praefix: "", eigenerName: "" };
+  exportOptionen: ExportOptionen = { maxKante: 0, qualitaet: 0.92, praefix: "", eigenerName: "", notizTitel: "" };
 
   // Wiederoeffnen aus Notiz
   projektId: string = neueProjektId();
@@ -139,7 +139,7 @@ export class ProjektState {
     this.projektId = neueProjektId();
     this.datum = null;
     this.zielNotizPfad = null;
-    this.exportOptionen = { ...this.exportOptionen, praefix: "", eigenerName: "" };
+    this.exportOptionen = { ...this.exportOptionen, praefix: "", eigenerName: "", notizTitel: "" };
     this.schmutzig = false;
     this.aendern();
   }
@@ -186,32 +186,27 @@ export class ProjektState {
     this.aendern();
   }
 
-  // Zwei Namensmodi (SPEZIFIKATION.md 7.1):
-  // - Vorgabe: <Datum>_[<Praefix>_]<Originalname>.<endung> - Datum immer dabei
-  //   (Kollisionsschutz ueber Eingriffe hinweg, nicht abwaehlbar).
-  // - Eigener Name: <eigenerName>_<laufende Nummer>, zaehlt nur aktive Bilder
-  //   in Anzeigereihenfolge, ohne Luecke, mindestens zweistellig.
+  // Namensschema: Originalnamen werden IMMER ersetzt.
+  // - Vorgabe: <Datum>[_<Praefix>]_<laufende Nummer>.<endung>
+  // - Eigener Name: <eigenerName>_<laufende Nummer> (ersetzt Datum + Praefix)
+  // Die laufende Nummer zaehlt nur aktive Bilder in Anzeigereihenfolge, ohne
+  // Luecke, mindestens zweistellig.
   exportnamenAktualisieren(): void {
     const eigenerName = (this.exportOptionen.eigenerName || "").trim();
     const endungVon = (b: Bild) => (b.format === "png" ? ".png" : ".jpg");
-    if (!eigenerName) {
-      const datum = this.datum || heutigesDatum();
-      const zusatz = (this.exportOptionen.praefix || "").trim();
-      this.bilder.forEach(b => {
-        b.exportname = datum + "_" + (zusatz ? zusatz + "_" : "") + b.exportBasisname + endungVon(b);
-      });
-      return;
-    }
+    const zusatz = (this.exportOptionen.praefix || "").trim();
+    const stamm = eigenerName || ((this.datum || heutigesDatum()) + (zusatz ? "_" + zusatz : ""));
     const gesamtAktiv = this.bilder.filter(b => b.aktiv).length;
     const stellen = Math.max(2, String(gesamtAktiv).length);
     let laufendeNummer = 0;
     this.bilder.forEach(b => {
       if (b.aktiv) laufendeNummer++;
-      b.exportname = eigenerName + "_" + String(laufendeNummer).padStart(stellen, "0") + endungVon(b);
+      b.exportname = stamm + "_" + String(Math.max(1, laufendeNummer)).padStart(stellen, "0") + endungVon(b);
     });
   }
 
   praefixSetzen(wert: string): void { this.exportOptionen.praefix = wert; this.schmutzig = true; this.aendern(); }
+  notizTitelSetzen(wert: string): void { this.exportOptionen.notizTitel = wert; this.schmutzig = true; this.aendern(); }
   eigenerNameSetzen(wert: string): void { this.exportOptionen.eigenerName = wert; this.schmutzig = true; this.aendern(); }
 
   sortierModusSetzen(modus: SortierModus): void {
