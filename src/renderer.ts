@@ -311,7 +311,7 @@ export async function bildAlsSvg(b: Bild, maxKante: number, qualitaet: number): 
     + `<image width="${w}" height="${h}" href="data:${mime};base64,${base64VonBuffer(await blob.arrayBuffer())}"/>`
     + b.annotationen.map(a => svgAnnotation(a, basis, w, h)).join("")
     + `</svg>`;
-  return new TextEncoder().encode(svg).buffer as ArrayBuffer;
+  return new TextEncoder().encode(svg).buffer;
 }
 
 // Reads the embedded original back out of an SVG written by bildAlsSvg.
