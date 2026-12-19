@@ -132,7 +132,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
   const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
   for (const b of aktive) {
     i++;
-    if (b.ausVault && !b.annotationen.length && eigeneDatei(app, b)) {
+    if (b.ausVault && !b.annotationen.length && !b.zuschnitt && eigeneDatei(app, b)) {
       // Reopened image without new annotations: the saved file already is the
       // result - leave it untouched (no extra JPEG generation loss).
       uebersprungen++;
@@ -278,7 +278,7 @@ export async function speichernNativ(
   fortschritt: (t: string) => void = () => {},
 ): Promise<SpeicherErgebnis> {
   const aktive = state.bilder.filter(b => b.aktiv);
-  const bearbeitet = aktive.filter(b => b.annotationen.length || (textSchreiben && (b.titel.trim() || b.notiz.trim())));
+  const bearbeitet = aktive.filter(b => b.annotationen.length || b.zuschnitt || (textSchreiben && (b.titel.trim() || b.notiz.trim())));
   if (!bearbeitet.length) throw new Error("No edited image to save.");
 
   const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
@@ -287,7 +287,7 @@ export async function speichernNativ(
     i++;
     const datei = eigeneDatei(app, b);
     if (!datei) throw new Error(`"${b.exportname}" no longer exists in the vault.`);
-    if (b.annotationen.length) {
+    if (b.annotationen.length || b.zuschnitt) {
       fortschritt(`Saving image ${i}/${bearbeitet.length}…`);
       const eingebrannt = [...b.annotationen];
       const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);

@@ -12,6 +12,9 @@ export interface PfeilAnnotation { typ: "pfeil"; id: string; von: Punkt; nach: P
 export interface PunktAnnotation { typ: "stern" | "asterisk"; id: string; pos: Punkt; farbe: string; groesse: number; deckkraft?: number; }
 export interface NummerAnnotation { typ: "nummer"; id: string; pos: Punkt; nummer: number; text: string; farbe: string; groesse: number; deckkraft?: number; }
 export interface TextAnnotation { typ: "text"; id: string; pos: Punkt; text: string; farbe: string; groesse: number; deckkraft?: number; }
+// Crop rectangle relative (0-1) to the loaded image: x/y top left, b/h width/height.
+export interface Zuschnitt { x: number; y: number; b: number; h: number; }
+
 export type Annotation = PfeilAnnotation | PunktAnnotation | NummerAnnotation | TextAnnotation;
 
 export interface Bild {
@@ -43,6 +46,9 @@ export interface Bild {
   // Set when reopening a note: keeps the file name the image has in the vault
   // (e.g. renamed by hand) until prefix / custom name are changed.
   festerName?: string;
+  // Crop (not destructive until saving). Annotations are relative to the
+  // cropped frame. breite/hoehe stay the size of img.
+  zuschnitt?: Zuschnitt;
 }
 
 export interface ExportOptionen {

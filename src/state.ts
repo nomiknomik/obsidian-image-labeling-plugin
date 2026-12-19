@@ -10,8 +10,9 @@
 //   localStorage - der Aufrufer reicht dafuer einen Callback herein.
 // - projektId/datum/zielNotiz fuer das Wiederoeffnen aus einer Notiz.
 
+import { annotationenOhneZuschnitt, annotationenZuschneiden, zuschnittKombinieren } from "./zuschnitt";
 import {
-  Annotation, Bild, DECKKRAFT_STANDARD, EDITOR_BREITE_STANDARD, ExportOptionen, FARBPALETTE, SortierModus, Werkzeug,
+  Annotation, Bild, DECKKRAFT_STANDARD, EDITOR_BREITE_STANDARD, ExportOptionen, FARBPALETTE, SortierModus, Werkzeug, Zuschnitt,
 } from "./typen";
 
 const UNDO_TIEFE = 50;
@@ -34,7 +35,7 @@ export const UI_EINSTELLUNGEN_STANDARD: UiEinstellungen = {
   sortierModus: "exif",
 };
 
-type UndoZustand = { id: string; annotationen: Annotation[] }[];
+type UndoZustand = { id: string; annotationen: Annotation[]; zuschnitt?: Zuschnitt }[];
 
 export function heutigesDatum(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -346,7 +347,7 @@ export class ProjektState {
   }
 
   private kopieZustand(): UndoZustand {
-    return this.bilder.map(b => ({ id: b.id, annotationen: structuredClone(b.annotationen) }));
+    return this.bilder.map(b => ({ id: b.id, annotationen: structuredClone(b.annotationen), zuschnitt: b.zuschnitt ? { ...b.zuschnitt } : undefined }));
   }
 
   snapshot(): void {
@@ -407,10 +408,39 @@ export class ProjektState {
   private zustandAnwenden(zustand: UndoZustand): void {
     zustand.forEach(eintrag => {
       const b = this.bilder.find(x => x.id === eintrag.id);
-      if (b) b.annotationen = eintrag.annotationen;
+      if (!b) return;
+      b.annotationen = eintrag.annotationen;
+      if (eintrag.zuschnitt) b.zuschnitt = eintrag.zuschnitt; else delete b.zuschnitt;
     });
     this.auswahlAnnotationId = null;
     this.schmutzig = true;
+  }
+
+  // Crop to r (relative to the currently visible frame). Annotations move
+  // along; those whose anchor lies outside are dropped (undo restores them).
+  // Returns the number of dropped annotations, null if nothing happened.
+  zuschnittAnwenden(bildId: string, r: Zuschnitt): number | null {
+    const b = this.bilder.find(x => x.id === bildId);
+    if (!b) return null;
+    this.snapshot();
+    const { behalten, entfernt } = annotationenZuschneiden(b.annotationen, r);
+    b.annotationen = behalten;
+    b.zuschnitt = zuschnittKombinieren(b.zuschnitt, r);
+    if (this.auswahlAnnotationId && !behalten.some(a => a.id === this.auswahlAnnotationId)) this.auswahlAnnotationId = null;
+    this.schmutzig = true;
+    this.aendern();
+    return entfernt;
+  }
+
+  // Back to the whole loaded image (annotations keep their place on it).
+  zuschnittZuruecksetzen(bildId: string): void {
+    const b = this.bilder.find(x => x.id === bildId);
+    if (!b?.zuschnitt) return;
+    this.snapshot();
+    b.annotationen = annotationenOhneZuschnitt(b.annotationen, b.zuschnitt);
+    delete b.zuschnitt;
+    this.schmutzig = true;
+    this.aendern();
   }
 
   titelSetzen(bildId: string, wert: string): void {

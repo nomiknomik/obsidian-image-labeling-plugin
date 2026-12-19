@@ -349,6 +349,30 @@ await check("Native note: all embedded images load, only the edited one is overw
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
 });
 
+await check("Crop: drag a rectangle, apply, save - the vault file gets the cropped size", async () => {
+  const pfad = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].vaultPfad);
+  const groesse = p => page.evaluate(async p => {
+    const bmp = await createImageBitmap(new Blob([window.__app.vault.dateien.get(p).inhalt]));
+    return [bmp.width, bmp.height];
+  }, p);
+  const vorher = await groesse(pfad);
+  await page.evaluate(() => { const v = window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view; v.state.bildAuswaehlen(v.state.bilder[1].id); });
+  await knopf("Crop").click();
+  const box = await page.locator("canvas.opbl-canvas").boundingBox();
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.7, { steps: 4 });
+  await page.mouse.up();
+  await page.screenshot({ path: path.join(out, "zuschnitt.png") });
+  await knopf("Apply crop").click();
+  const z = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
+  assert.ok(z && Math.abs(z.b - 0.5) < 0.02 && Math.abs(z.h - 0.5) < 0.02, "crop stored: " + JSON.stringify(z));
+  await knopf("Save edited images").click();
+  await page.waitForFunction(() => !window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
+  const nachher = await groesse(pfad);
+  assert.ok(Math.abs(nachher[0] - vorher[0] / 2) <= 2 && Math.abs(nachher[1] - vorher[1] / 2) <= 2, `${vorher} -> ${nachher}`);
+});
+
 await check("No network access, no runtime errors", async () => {
   assert.deepEqual(netz.filter(u => !u.startsWith("blob:") && !u.startsWith("data:")), []);
   assert.deepEqual(konsolenFehler, []);

@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 – 2026-12-19
 
+- **Crop.** New toolbar buttons "Crop" / "Apply crop" / "Cancel" / "Remove crop": drag a
+  rectangle over the image, apply with the button or Enter (Esc cancels). Can be repeated to
+  crop further. Annotations keep their place on the image; annotations whose anchor (position,
+  arrow tip) lies outside the crop are removed – undo restores crop and annotations together.
+- The crop is burned in when saving: "Save edited images" (native note mode) replaces the file
+  with the cropped image even without annotations; the other save buttons write the cropped
+  image as well. Long-edge limit applies to the cropped size.
 - **Originals go to the trash instead of being overwritten.** Whenever a saved or embedded image
   is replaced (native note mode and re-saving a block), the old file is first moved to the
   **system trash** (fallback: the vault's `.trash` folder, e.g. on mobile), independent of the

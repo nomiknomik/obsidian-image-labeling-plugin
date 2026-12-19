@@ -14,6 +14,10 @@ photos, usable for any images.
 - Sort by EXIF capture time, file name (natural order), file date or manually.
 - Tools: arrow (direction adjustable), star, asterisk, numbered marker, text. Each mark is drawn
   with a dark outline for readability on red backgrounds.
+- **Crop** per image: click "Crop", drag a rectangle, "Apply crop" (Enter; Esc cancels).
+  Annotations move with the image; those outside the crop are removed (undo brings them back).
+  The crop is applied when saving – in native note mode the cropped image overwrites the file.
+  Until then "Remove crop" shows the whole image again.
 - Per image: title, note, footnotes from numbered markers, undo/redo, include/exclude.
 - File names are today's date + optional prefix + running number (`2026-12-01_OP1_01.jpg`);
   original names are always replaced. Alternatively a custom name with a running number.

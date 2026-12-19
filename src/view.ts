@@ -11,7 +11,8 @@ import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge
 import { bloeckeFinden, eintraegeNormalisieren, GefundenerBlock, NormalisierterEintrag } from "./projektdaten";
 import { speichern, speichernNativ, Ziel } from "./speichern";
 import { bildLinksFinden, textBereichLesen } from "./nativ";
-import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
+import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug, Zuschnitt } from "./typen";
+import { rechteckAusPunkten, sichtbareGroesse } from "./zuschnitt";
 
 export const VIEW_TYP = "op-bild-labeling-editor";
 
@@ -32,6 +33,10 @@ export class OpBildView extends ItemView {
   private markdownManuell = false;
   private beschaeftigt = false;
   private leerHalten = false; // space held: drag moves elements regardless of the tool
+  // Crop mode: id of the image being cropped and the rectangle drawn so far
+  // (relative to the visible frame). Not persisted, only a view state.
+  private zuschnittBildId: string | null = null;
+  private zuschnittRechteck: Zuschnitt | null = null;
 
   constructor(leaf: WorkspaceLeaf, private plugin: OpBildLabelingPlugin) {
     super(leaf);
@@ -176,6 +181,18 @@ export class OpBildView extends ItemView {
     btnRedo.title = "Redo (Ctrl/Cmd+Shift+Z)";
     btnRedo.onclick = () => this.state.redo();
     Object.assign(this.el, { btnLoeschen, btnUndo, btnRedo });
+    wz.createDiv("opbl-trenner");
+    const btnCrop = wz.createEl("button", { text: "Crop" });
+    btnCrop.title = "Crop the image: drag a rectangle, then apply (Enter). Esc cancels.";
+    btnCrop.onclick = () => this.zuschnittStarten();
+    const btnCropOk = wz.createEl("button", { text: "Apply crop", cls: "mod-cta" });
+    btnCropOk.onclick = () => this.zuschnittUebernehmen();
+    const btnCropAbbruch = wz.createEl("button", { text: "Cancel" });
+    btnCropAbbruch.onclick = () => this.zuschnittBeenden();
+    const btnCropReset = wz.createEl("button", { text: "Remove crop" });
+    btnCropReset.title = "Show the whole image again (only possible until the crop is saved)";
+    btnCropReset.onclick = () => { const b = this.state.aktivesBild(); if (b) this.state.zuschnittZuruecksetzen(b.id); };
+    Object.assign(this.el, { btnCrop, btnCropOk, btnCropAbbruch, btnCropReset });
 
     const felder = editor.createDiv("opbl-felder");
     const g1 = felder.createDiv("opbl-feld-gruppe");
@@ -507,6 +524,7 @@ export class OpBildView extends ItemView {
       const ids = new Set(annotationen.map(a => a.id));
       b.fussnoten = [...b.fussnoten, ...annotationen.filter(a => a.typ === "nummer").map(a => a.text)];
       b.annotationen = b.annotationen.filter(a => !ids.has(a.id));
+      delete b.zuschnitt; // the saved file is already cropped
       if (img) {
         URL.revokeObjectURL(b.img.src); this.urls.delete(b.img.src);
         b.img = img; b.breite = img.naturalWidth; b.hoehe = img.naturalHeight;
@@ -531,7 +549,7 @@ export class OpBildView extends ItemView {
       const n = this.app.vault.getAbstractFileByPath(this.state.zielNotizPfad ?? "");
       this.el.ziel.setText(n instanceof TFile ? `Native note: ${n.basename}` : "");
       (this.el.btnNativ as HTMLButtonElement).disabled = this.beschaeftigt ||
-        !this.state.bilder.some(b => b.aktiv && (b.annotationen.length || ((this.el.textBox as HTMLInputElement).checked && (b.titel.trim() || b.notiz.trim()))));
+        !this.state.bilder.some(b => b.aktiv && (b.annotationen.length || b.zuschnitt || ((this.el.textBox as HTMLInputElement).checked && (b.titel.trim() || b.notiz.trim()))));
       return;
     }
     const pfad = this.state.zielNotizPfad;
@@ -555,6 +573,9 @@ export class OpBildView extends ItemView {
 
   // ---------------------------------------------------------------- Neuzeichnen
   private neuZeichnen(): void {
+    if (this.zuschnittBildId && this.zuschnittBildId !== this.state.aktivesBildId) {
+      this.zuschnittBildId = null; this.zuschnittRechteck = null; this.status("");
+    }
     this.filmstreifenZeichnen();
     this.editorZeichnen();
     this.felderAktualisieren();
@@ -608,13 +629,63 @@ export class OpBildView extends ItemView {
     c.show();
     this.el.leer.hide();
     // Darstellungsbreite frei waehlbar, nach oben durch die native Breite gedeckelt.
-    const zielBreite = Math.max(10, Math.round(Math.min(this.state.editorBreite, b.breite)));
-    const zielHoehe = Math.max(10, Math.round(zielBreite / (b.breite / b.hoehe)));
+    const g = sichtbareGroesse(b); // cropped size
+    const zielBreite = Math.max(10, Math.round(Math.min(this.state.editorBreite, g.breite)));
+    const zielHoehe = Math.max(10, Math.round(zielBreite / (g.breite / g.hoehe)));
     c.width = zielBreite;
     c.height = zielHoehe;
     zeichneBild(this.ctx, b, zielBreite, zielHoehe);
-    this.auswahlMarkieren(b, zielBreite, zielHoehe);
-    c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl");
+    if (this.zuschnittBildId === b.id) this.zuschnittMarkieren(zielBreite, zielHoehe);
+    else this.auswahlMarkieren(b, zielBreite, zielHoehe);
+    c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl" && this.zuschnittBildId !== b.id);
+    c.toggleClass("opbl-zuschnitt-modus", this.zuschnittBildId === b.id);
+  }
+
+  // Crop mode: darken everything outside the rectangle (view only).
+  private zuschnittMarkieren(w: number, h: number): void {
+    const r = this.zuschnittRechteck;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    if (!r) { ctx.fillRect(0, 0, w, h); ctx.restore(); return; }
+    const x = r.x * w, y = r.y * h, rb = r.b * w, rh = r.h * h;
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.rect(x, y, rb, rh);
+    ctx.fill("evenodd");
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, rb, rh);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- Crop
+  private zuschnittStarten(): void {
+    const b = this.state.aktivesBild();
+    if (!b) return;
+    this.zuschnittBildId = b.id;
+    this.zuschnittRechteck = null;
+    this.state.annotationAuswaehlen(null);
+    this.status("Crop: drag a rectangle over the image, then apply (Enter). Esc cancels.");
+  }
+
+  private zuschnittBeenden(): void {
+    if (!this.zuschnittBildId) return;
+    this.zuschnittBildId = null;
+    this.zuschnittRechteck = null;
+    this.status("");
+    this.neuZeichnen();
+  }
+
+  private zuschnittUebernehmen(): void {
+    const id = this.zuschnittBildId, r = this.zuschnittRechteck;
+    if (!id || !r) return;
+    this.zuschnittBildId = null;
+    this.zuschnittRechteck = null;
+    this.status("");
+    const entfernt = this.state.zuschnittAnwenden(id, r);
+    if (entfernt) new Notice(`${entfernt} annotation(s) outside the crop were removed (undo restores them).`);
   }
 
   // Dezente Markierung der ausgewaehlten Annotation (nur Ansicht, nie Export).
@@ -665,6 +736,14 @@ export class OpBildView extends ItemView {
     (this.el.btnLoeschen as HTMLButtonElement).disabled = !this.state.auswahlAnnotationId;
     (this.el.btnUndo as HTMLButtonElement).disabled = this.state.undoStack.length === 0;
     (this.el.btnRedo as HTMLButtonElement).disabled = this.state.redoStack.length === 0;
+    const b = this.state.aktivesBild();
+    const modus = !!b && this.zuschnittBildId === b.id;
+    this.el.btnCrop.toggle(!modus);
+    this.el.btnCropReset.toggle(!modus && !!b?.zuschnitt);
+    this.el.btnCropOk.toggle(modus);
+    this.el.btnCropAbbruch.toggle(modus);
+    (this.el.btnCrop as HTMLButtonElement).disabled = !b;
+    (this.el.btnCropOk as HTMLButtonElement).disabled = !this.zuschnittRechteck;
   }
 
   // Frei editierbar: nach der ersten Handbearbeitung keine automatische
@@ -698,6 +777,7 @@ export class OpBildView extends ItemView {
     let ziehStart: Punkt | null = null;
     let neueAnnotation: Annotation | null = null;
     let bewegt: { annotation: Annotation; modus: "von" | "nach" | "ganz"; startPos?: Punkt; orig: Annotation } | null = null;
+    let zuschnittStart: Punkt | null = null;
 
     const relPos = (ev: MouseEvent): Punkt => {
       const r = canvas.getBoundingClientRect();
@@ -713,6 +793,13 @@ export class OpBildView extends ItemView {
       this.contentEl.focus({ preventScroll: true });
       const pos = relPos(ev);
       const s = this.state;
+
+      if (this.zuschnittBildId === b.id) {
+        canvas.setPointerCapture(ev.pointerId);
+        zuschnittStart = pos;
+        this.zuschnittRechteck = null;
+        return;
+      }
 
       if (s.werkzeug === "auswahl" || this.leerHalten) {
         canvas.setPointerCapture(ev.pointerId);
@@ -765,6 +852,12 @@ export class OpBildView extends ItemView {
       const b = this.state.aktivesBild();
       if (!b) return;
       const pos = relPos(ev);
+      if (zuschnittStart) {
+        this.zuschnittRechteck = rechteckAusPunkten(zuschnittStart, pos);
+        this.editorZeichnen();
+        this.werkzeugleisteAktualisieren();
+        return;
+      }
       if (bewegt) {
         const { modus, orig } = bewegt;
         let akt: Partial<Annotation>;
@@ -795,6 +888,11 @@ export class OpBildView extends ItemView {
       const b = this.state.aktivesBild();
       if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
       canvas.removeClass("opbl-verschiebt");
+      if (zuschnittStart) {
+        zuschnittStart = null;
+        this.werkzeugleisteAktualisieren();
+        return;
+      }
       if (bewegt) {
         bewegt = null;
       } else if (neueAnnotation && b) {
@@ -809,7 +907,7 @@ export class OpBildView extends ItemView {
 
     this.registerDomEvent(canvas, "dblclick", async (ev: MouseEvent) => {
       const b = this.state.aktivesBild();
-      if (!b || this.state.werkzeug !== "auswahl") return;
+      if (!b || this.state.werkzeug !== "auswahl" || this.zuschnittBildId) return;
       const pos = relPos(ev);
       const treffer = [...b.annotationen].reverse().find(a => trefferAnnotation(a, pos));
       if (!treffer) return;
@@ -851,6 +949,11 @@ export class OpBildView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", (ev: KeyboardEvent) => {
       const tag = ((ev.target as HTMLElement).tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (this.zuschnittBildId && (ev.key === "Enter" || ev.key === "Escape")) {
+        ev.preventDefault();
+        if (ev.key === "Enter") this.zuschnittUebernehmen(); else this.zuschnittBeenden();
+        return;
+      }
       if (ev.code === "Space") { ev.preventDefault(); this.leerSetzen(true); return; }
       const mod = ev.ctrlKey || ev.metaKey;
       if (mod && ev.key.toLowerCase() === "z") {
