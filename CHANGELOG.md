@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 – 2026-12-19
+
+- **Crop.** New toolbar buttons "Crop" / "Apply crop" / "Cancel" / "Remove crop": drag a
+  rectangle over the image, apply with the button or Enter (Esc cancels). Can be repeated to
+  crop further. Annotations keep their place on the image; annotations whose anchor (position,
+  arrow tip) lies outside the crop are removed – undo restores crop and annotations together.
+- The crop is burned in when saving: "Save edited images" (native note mode) replaces the file
+  with the cropped image even without annotations; the other save buttons write the cropped
+  image as well. Long-edge limit applies to the cropped size.
+- **Originals go to the trash instead of being overwritten.** Whenever a saved or embedded image
+  is replaced (native note mode and re-saving a block), the old file is first moved to the
+  **system trash** (fallback: the vault's `.trash` folder, e.g. on mobile), independent of the
+  "Deleted files" setting. The new image is then created under the same name and path, so links
+  stay valid and the original can be restored.
+- **Arrow label.** After drawing an arrow a prompt asks for a label; the text is placed just
+  beyond the tail in the arrow's colour (a normal text annotation: movable, double-click to
+  edit). Esc or an empty entry keeps the arrow alone. One undo removes arrow and label.
+- **Arrow tool switches back to Select** 3 seconds after the last arrow (counted from closing
+  the prompt). Starting the next arrow within that time keeps the tool; choosing another tool
+  by hand is never overridden.
+
 ## 0.4.0 – 2026-12-19
 
 - **Native note mode.** Start the plugin from any plain note ("Edit images of the current note",

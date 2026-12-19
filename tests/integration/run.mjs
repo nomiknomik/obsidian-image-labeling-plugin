@@ -65,6 +65,8 @@ const vault = () => page.evaluate(() => [...window.__app.vault.dateien.entries()
 const notizText = async name => (await vault()).find(d => d.p === name)?.text;
 const notices = () => page.evaluate(() => window.__notices.splice(0));
 const modalEingabe = async text => { await page.waitForSelector(".modal input"); await page.fill(".modal input", text); await page.press(".modal input", "Enter"); await page.waitForSelector(".modal", { state: "detached" }); };
+const modalEsc = async () => { await page.waitForSelector(".modal input"); await page.press(".modal input", "Escape"); await page.waitForSelector(".modal", { state: "detached" }); };
+const werkzeug = () => page.evaluate(() => window.__app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.werkzeug);
 const bilderLaden = async dateien => {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".opbl-kopf button", { hasText: "Load images" }).click()]);
   await chooser.setFiles(dateien);
@@ -106,7 +108,7 @@ await check("Reorder with the mouse in the film strip", async () => {
 
 await check("Annotate: arrow, star, asterisk, number (with dialog), text; title + note", async () => {
   await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
-  await knopf("Arrow").click(); await canvasZiehen(0.2, 0.2, 0.5, 0.5);
+  await knopf("Arrow").click(); await canvasZiehen(0.2, 0.2, 0.5, 0.5); await modalEsc();
   await page.locator(".opbl-swatch").nth(2).click();
   await knopf("Star").click(); await canvasKlick(0.7, 0.3);
   await knopf("Asterisk").click(); await canvasKlick(0.8, 0.6);
@@ -237,6 +239,9 @@ await check("Reopened image: untouched file stays as is; new annotation is burne
   assert.ok((await notices()).some(x => x.includes("unchanged")));
   assert.equal(await gross(pfad1), vor1, "image without new annotation is not rewritten");
   assert.notEqual(await gross(pfad0), vor0, "image with a new annotation was re-rendered");
+  const name0 = pfad0.split("/").pop();
+  assert.equal(await page.evaluate(n => window.__app.vault.dateien.get(".trash/" + n)?.inhalt.byteLength, name0), vor0, "previous version moved to the trash");
+  assert.ok(!(await page.evaluate(n => window.__app.vault.dateien.has(".trash/" + n), pfad1.split("/").pop())), "unchanged image not trashed");
   const s = await st();
   assert.equal(s.bilder[0].annotationen.length, 0, "burned in");
   const n = s0.bilder[0].fussnoten.length;
@@ -317,6 +322,7 @@ await check("Native note: all embedded images load, only the edited one is overw
     return { bilder, text };
   });
   const vorher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
+  const trashVorher = await page.evaluate(() => [...window.__app.vault.dateien.keys()].filter(p => p.startsWith(".trash/")));
   await page.evaluate(() => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath("Native.md")));
   let s = await st();
   assert.equal(s.bilder.length, 2, "both embedded images loaded");
@@ -331,7 +337,76 @@ await check("Native note: all embedded images load, only the edited one is overw
   const nachher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
   assert.notEqual(nachher[0], vorher[0], "edited image rewritten");
   assert.equal(nachher[1], vorher[1], "unedited image untouched");
+  const papierkorb = await page.evaluate(([b, t]) => {
+    const v = window.__app.vault, name = b.split("/").pop();
+    const pfade = [...v.dateien.keys()].filter(p => p.startsWith(".trash/") && !t.includes(p));
+    const e = pfade.length === 1 && pfade[0].startsWith(".trash/" + name.replace(/\.[^.]+$/, "")) ? v.dateien.get(pfade[0]) : null;
+    return { pfade, sig: e ? new Uint8Array(e.inhalt).length + ":" + new Uint8Array(e.inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7) : null,
+      gleicherPfad: !!v.getAbstractFileByPath(b) };
+  }, [info.bilder[0], trashVorher]);
+  assert.equal(papierkorb.sig, vorher[0], "original moved to the trash unchanged: " + papierkorb.pfade.join());
+  assert.equal(papierkorb.pfade.length, 1, "only the edited image is trashed: " + papierkorb.pfade.join());
+  assert.ok(papierkorb.gleicherPfad, "new image saved under the same path");
+  assert.equal(await page.evaluate(() => window.__systemTrash), true, "system trash requested");
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
+});
+
+await check("Crop: drag a rectangle, apply, save - the vault file gets the cropped size", async () => {
+  const pfad = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].vaultPfad);
+  const groesse = p => page.evaluate(async p => {
+    const bmp = await createImageBitmap(new Blob([window.__app.vault.dateien.get(p).inhalt]));
+    return [bmp.width, bmp.height];
+  }, p);
+  const vorher = await groesse(pfad);
+  await page.evaluate(() => { const v = window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view; v.state.bildAuswaehlen(v.state.bilder[1].id); });
+  await knopf("Crop").click();
+  const box = await page.locator("canvas.opbl-canvas").boundingBox();
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.7, { steps: 4 });
+  await page.mouse.up();
+  await page.screenshot({ path: path.join(out, "zuschnitt.png") });
+  await knopf("Apply crop").click();
+  const z = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
+  assert.ok(z && Math.abs(z.b - 0.5) < 0.02 && Math.abs(z.h - 0.5) < 0.02, "crop stored: " + JSON.stringify(z));
+  await knopf("Save edited images").click();
+  await page.waitForFunction(() => !window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
+  const nachher = await groesse(pfad);
+  assert.ok(Math.abs(nachher[0] - vorher[0] / 2) <= 2 && Math.abs(nachher[1] - vorher[1] / 2) <= 2, `${vorher} -> ${nachher}`);
+});
+
+await check("Arrow label: prompt after drawing, Esc/empty = arrow only, one undo step, back to Select after 3 s", async () => {
+  await page.locator(".opbl-miniatur").nth(1).click({ position: { x: 40, y: 40 } });
+  const anzahl = async () => (await st()).bilder[1].annotationen.length;
+  const start = await anzahl();
+  await knopf("Arrow").click();
+  await canvasZiehen(0.3, 0.3, 0.6, 0.6); await modalEingabe("Ureter");
+  let a = (await st()).bilder[1].annotationen.slice(start);
+  assert.deepEqual(a.map(x => x.typ), ["pfeil", "text"], JSON.stringify(a));
+  assert.equal(a[1].text, "Ureter");
+  assert.equal(a[1].farbe, a[0].farbe, "label in arrow colour");
+  assert.ok(a[1].pos[0] >= 0.6 && a[1].pos[1] >= 0.6 && a[1].pos[0] < 0.7 && a[1].pos[1] < 0.7, "label just beyond the tail: " + a[1].pos);
+  assert.equal(await werkzeug(), "pfeil", "tool stays active right after the label");
+  await page.locator(".opbl-canvas").screenshot({ path: path.join(out, "03-arrow-label.png") });
+  // a second arrow within 3 s, cancelled with Esc and with an empty entry
+  await canvasZiehen(0.8, 0.2, 0.6, 0.1); await modalEsc();
+  await canvasZiehen(0.8, 0.8, 0.9, 0.5); await modalEingabe("   ");
+  a = (await st()).bilder[1].annotationen.slice(start);
+  assert.deepEqual(a.map(x => x.typ), ["pfeil", "text", "pfeil", "pfeil"], "no label after Esc / empty input");
+  await page.evaluate(() => window.__app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.contentEl.focus());
+  await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+  assert.equal(await anzahl(), start, "third undo removes arrow and label together");
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await anzahl(), start + 2, "redo restores both");
+  assert.equal(await werkzeug(), "pfeil");
+  await page.waitForTimeout(3300);
+  assert.equal(await werkzeug(), "auswahl", "switched back to Select");
+  assert.ok(await page.locator(".opbl-wz-btn.is-active", { hasText: "Select" }).count(), "toolbar shows Select");
+  // the timer does not override a tool chosen by hand
+  await knopf("Arrow").click(); await canvasZiehen(0.1, 0.5, 0.2, 0.6); await modalEsc();
+  await knopf("Star").click();
+  await page.waitForTimeout(3300);
+  assert.equal(await werkzeug(), "stern");
 });
 
 await check("No network access, no runtime errors", async () => {

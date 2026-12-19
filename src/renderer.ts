@@ -4,12 +4,14 @@
 // Zielbreite ab (basis = zielbreite / 250).
 
 import type { Annotation, Bild, Punkt } from "./typen";
+import { quellRechteck, sichtbareGroesse } from "./zuschnitt";
 
 type Ctx = CanvasRenderingContext2D;
 
 export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe: number): void {
   ctx.clearRect(0, 0, zielBreite, zielHoehe);
-  ctx.drawImage(bild.img, 0, 0, zielBreite, zielHoehe);
+  const q = quellRechteck(bild); // crop: only the visible part is drawn
+  ctx.drawImage(bild.img, q.sx, q.sy, q.sb, q.sh, 0, 0, zielBreite, zielHoehe);
   const basis = zielBreite / 250;
   bild.annotationen.forEach(a => zeichneAnnotation(ctx, a, basis, zielBreite, zielHoehe));
 }
@@ -164,7 +166,7 @@ function zeichneNummer(ctx: Ctx, mitte: Punkt, basis: number, farbe: string, num
 }
 
 function zeichneText(ctx: Ctx, pos: Punkt, basis: number, farbe: string, text: string): void {
-  const groesse = Math.round(basis * 7);
+  const groesse = textSchriftPx(basis, 1);
   doppelZeichnen(ctx, farbe, (c, f, istKontur) => {
     c.font = `${groesse}px sans-serif`;
     c.textBaseline = "top";
@@ -178,6 +180,23 @@ function zeichneText(ctx: Ctx, pos: Punkt, basis: number, farbe: string, text: s
       c.fillText(text, pos[0], pos[1]);
     }
   });
+}
+
+// Font size in pixels of a text annotation (basis = target width / 250).
+export function textSchriftPx(basis: number, groesse: number): number { return Math.round(basis * groesse * 7); }
+
+// Top-left position (0-1) of an arrow label: just beyond the tail ("von"),
+// on the side facing away from the tip, kept inside the image. breite/hoehe =
+// text box size, abstand = gap, all relative to image width/height.
+export function textPositionAmPfeil(von: Punkt, nach: Punkt, breite: number, hoehe: number, abstand: Punkt): Punkt {
+  const dx = von[0] - nach[0], dy = von[1] - nach[1];
+  const laenge = Math.hypot(dx, dy);
+  const ux = laenge ? dx / laenge : 0, uy = laenge ? dy / laenge : 1;
+  const x = von[0] + ux * abstand[0], y = von[1] + uy * abstand[1];
+  const links = ux > 0.35 ? x : ux < -0.35 ? x - breite : x - breite / 2;
+  const oben = uy > 0.35 ? y : uy < -0.35 ? y - hoehe : y - hoehe / 2;
+  const klemmen = (v: number, max: number) => Math.min(Math.max(0, max), Math.max(0, v));
+  return [klemmen(links, 1 - breite), klemmen(oben, 1 - hoehe)];
 }
 
 // Trefferpruefung fuer die Auswahl im Editor (0-1-relativ).
@@ -209,13 +228,14 @@ export function abstandZuStrecke(p: Punkt, a: Punkt, b: Punkt): number {
 
 // Export: rendert in Zielaufloesung neu (Annotationen eingebrannt, EXIF weg).
 export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number): Promise<ArrayBuffer> {
-  let zielBreite = b.breite, zielHoehe = b.hoehe;
+  const g = sichtbareGroesse(b); // cropped size
+  let zielBreite = g.breite, zielHoehe = g.hoehe;
   if (maxKante > 0) {
-    const laengsteKante = Math.max(b.breite, b.hoehe);
+    const laengsteKante = Math.max(g.breite, g.hoehe);
     if (laengsteKante > maxKante) {
       const faktor = maxKante / laengsteKante;
-      zielBreite = Math.round(b.breite * faktor);
-      zielHoehe = Math.round(b.hoehe * faktor);
+      zielBreite = Math.max(1, Math.round(g.breite * faktor));
+      zielHoehe = Math.max(1, Math.round(g.hoehe * faktor));
     }
   }
   const canvas = createEl("canvas");

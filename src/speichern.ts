@@ -80,6 +80,19 @@ async function zielPfadFuerBild(app: App, einst: PluginEinstellungen, name: stri
   return p;
 }
 
+// Replaces a vault image with new content without destroying the original:
+// the old file goes to the system trash (macOS Trash / Windows Recycle Bin);
+// where that is not available (e.g. mobile) Obsidian falls back to the vault's
+// .trash folder. Then the new image is created under the same path, so all
+// links stay valid. If the write fails after trashing, the original can still
+// be restored. Deliberately independent of the "Deleted files" setting, which
+// may be "permanently delete".
+export async function ersetzenMitPapierkorb(app: App, datei: TFile, bytes: ArrayBuffer): Promise<TFile> {
+  const pfad = datei.path;
+  await app.vault.trash(datei, true);
+  return app.vault.createBinary(pfad, bytes);
+}
+
 function eigeneDatei(app: App, b: Bild): TFile | null {
   if (!b.vaultPfad) return null;
   const f = app.vault.getAbstractFileByPath(b.vaultPfad);
@@ -119,7 +132,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
   const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
   for (const b of aktive) {
     i++;
-    if (b.ausVault && !b.annotationen.length && eigeneDatei(app, b)) {
+    if (b.ausVault && !b.annotationen.length && !b.zuschnitt && eigeneDatei(app, b)) {
       // Reopened image without new annotations: the saved file already is the
       // result - leave it untouched (no extra JPEG generation loss).
       uebersprungen++;
@@ -130,7 +143,7 @@ async function bilderSchreiben(app: App, state: ProjektState, einst: PluginEinst
     const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
     const vorhanden = eigeneDatei(app, b);
     if (vorhanden) {
-      await app.vault.modifyBinary(vorhanden, bytes);
+      b.vaultPfad = (await ersetzenMitPapierkorb(app, vorhanden, bytes)).path;
     } else {
       const pfad = await zielPfadFuerBild(app, einst, b.exportname, notizPfad);
       const neu = await app.vault.createBinary(pfad, bytes);
@@ -256,8 +269,8 @@ export async function speichern(
 }
 
 
-// Native-note mode: only edited images are overwritten in place (same file,
-// same name, links stay valid). The note is not touched unless `textSchreiben`
+// Native-note mode: only edited images are replaced (original to the trash,
+// new image under the same name, links stay valid). The note is not touched unless `textSchreiben`
 // is on - then title, footnotes and note of the edited images are written
 // below their embeds (idempotent region, see nativ.ts).
 export async function speichernNativ(
@@ -265,7 +278,7 @@ export async function speichernNativ(
   fortschritt: (t: string) => void = () => {},
 ): Promise<SpeicherErgebnis> {
   const aktive = state.bilder.filter(b => b.aktiv);
-  const bearbeitet = aktive.filter(b => b.annotationen.length || (textSchreiben && (b.titel.trim() || b.notiz.trim())));
+  const bearbeitet = aktive.filter(b => b.annotationen.length || b.zuschnitt || (textSchreiben && (b.titel.trim() || b.notiz.trim())));
   if (!bearbeitet.length) throw new Error("No edited image to save.");
 
   const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
@@ -274,11 +287,11 @@ export async function speichernNativ(
     i++;
     const datei = eigeneDatei(app, b);
     if (!datei) throw new Error(`"${b.exportname}" no longer exists in the vault.`);
-    if (b.annotationen.length) {
+    if (b.annotationen.length || b.zuschnitt) {
       fortschritt(`Saving image ${i}/${bearbeitet.length}…`);
       const eingebrannt = [...b.annotationen];
       const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
-      await app.vault.modifyBinary(datei, bytes);
+      b.vaultPfad = (await ersetzenMitPapierkorb(app, datei, bytes)).path;
       geschrieben++;
       neuEingebrannt.push({ bild: b, annotationen: eingebrannt });
     }

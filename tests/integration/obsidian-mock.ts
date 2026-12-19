@@ -71,6 +71,14 @@ class Vault {
   async process(f: TFile, fn: (t: string) => string) { const e = this.dateien.get(f.path)!; e.inhalt = fn(e.inhalt as string); return e.inhalt; }
   getMarkdownFiles() { return [...this.dateien.values()].map(e => e.datei).filter(d => d instanceof TFile && d.name.endsWith(".md")) as TFile[]; }
   on() { return {}; }
+  // Like vault.trash(f, true) when the system trash is not reachable: falls back to .trash.
+  async trash(f: TFile, system: boolean) {
+    w.__systemTrash = system;
+    const v = this, stamm = f.basename, end = f.name.slice(stamm.length);
+    let p = ".trash/" + f.name, n = 1;
+    while (v.dateien.has(p)) p = `.trash/${stamm} ${n++}${end}`;
+    const e = v.dateien.get(f.path)!; v.dateien.delete(f.path); v.dateien.set(p, e);
+  }
   umbenennen(f: TFile, neu: string) {
     const e = this.dateien.get(f.path)!; this.dateien.delete(f.path); this.eintragen(neu, f); this.dateien.set(neu, e);
   }
@@ -85,6 +93,7 @@ class FileManager {
     return p;
   }
   async renameFile(f: TFile, neu: string) { this.app.vault.umbenennen(f, neu); }
+
   generateMarkdownLink(f: TFile) { return `![[${f.name}]]`; }
   getNewFileParent() { const f = new TFolder(); f.path = "/"; return f; }
 }
@@ -152,8 +161,10 @@ export class Modal {
     this.titleEl = (this.modalEl as any).createDiv("modal-title");
     this.contentEl = (this.modalEl as any).createDiv("modal-content");
   }
-  open() { document.body.appendChild(this.modalEl); (this as any).onOpen?.(); }
-  close() { this.modalEl.remove(); (this as any).onClose?.(); }
+  // Esc closes like in Obsidian
+  private esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") this.close(); };
+  open() { document.body.appendChild(this.modalEl); document.addEventListener("keydown", this.esc); (this as any).onOpen?.(); }
+  close() { document.removeEventListener("keydown", this.esc); this.modalEl.remove(); (this as any).onClose?.(); }
 }
 export class Setting {
   settingEl: HTMLElement;

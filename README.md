@@ -14,6 +14,12 @@ photos, usable for any images.
 - Sort by EXIF capture time, file name (natural order), file date or manually.
 - Tools: arrow (direction adjustable), star, asterisk, numbered marker, text. Each mark is drawn
   with a dark outline for readability on red backgrounds.
+- **Crop** per image: click "Crop", drag a rectangle, "Apply crop" (Enter; Esc cancels).
+  Annotations move with the image; those outside the crop are removed (undo brings them back).
+  The crop is applied when saving – in native note mode the cropped image replaces the file (original to the system trash).
+  Until then "Remove crop" shows the whole image again.
+- After drawing an arrow you are asked for an optional label (Esc = arrow only); 3 seconds
+  after the last arrow the tool switches back to Select.
 - Per image: title, note, footnotes from numbered markers, undo/redo, include/exclude.
 - File names are today's date + optional prefix + running number (`2026-12-01_OP1_01.jpg`);
   original names are always replaced. Alternatively a custom name with a running number.
@@ -24,8 +30,14 @@ photos, usable for any images.
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
 - **Plain notes:** run "Edit images of the current note" in any note with image embeds; all
-  embedded images load, only edited ones are overwritten in place, the note stays untouched
-  (optional: write title/footnotes/note below the images).
+  embedded images load, only edited ones are replaced under the same name, the note stays
+  untouched (optional: write title/footnotes/note below the images).
+- **Originals are never overwritten directly.** Before an image file is replaced, the old file is
+  moved to the **system trash** (macOS Trash, Windows Recycle Bin); where there is none (e.g. on
+  mobile), Obsidian uses the vault's `.trash` folder instead. This does not depend on the
+  "Deleted files" setting, so it also works with "Permanently delete". Then the new image is
+  saved under the same name and path, so all links stay valid. To get an original back, restore
+  it from the trash.
 - Re-open a saved block later and keep editing: the saved, annotated images are loaded straight
   from the vault (no originals needed). Only the vault file names, titles, notes and footnote
   texts are stored, compressed in a collapsed `<details>` element at the very bottom of the block.

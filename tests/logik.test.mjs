@@ -12,7 +12,7 @@ const fixtures = path.join(hier, "fixtures");
 // TS-Module fuer Node buendeln (kein Obsidian-Import in diesen Modulen).
 const code = buildSync({
   stdin: {
-    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten"; export * from "./src/nativ";`,
+    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten"; export * from "./src/nativ"; export * from "./src/zuschnitt"; export { textPositionAmPfeil } from "./src/renderer";`,
     resolveDir: path.join(hier, ".."), loader: "ts",
   },
   bundle: true, format: "esm", platform: "neutral", write: false,
@@ -202,4 +202,51 @@ test("native mode: text region is written below the embed, idempotent, readable"
   // emptied text removes the region and restores the original note
   assert.equal(m.textBereichSchreiben(b, "x.jpg", { titel: "", fussnoten: [], notiz: "" }), t0);
   assert.equal(m.textBereichSchreiben(t0, "missing.jpg", { titel: "t", fussnoten: [], notiz: "" }), null);
+});
+
+test("Crop: rectangle from drag points, too small = null, nested crops combine", () => {
+  assert.deepEqual(m.rechteckAusPunkten([0.8, 0.6], [0.2, -0.5]), { x: 0.2, y: 0, b: 0.6000000000000001, h: 0.6 });
+  assert.equal(m.rechteckAusPunkten([0.5, 0.5], [0.51, 0.9]), null);
+  const z = m.zuschnittKombinieren({ x: 0.2, y: 0.2, b: 0.5, h: 0.5 }, { x: 0.5, y: 0, b: 0.5, h: 1 });
+  assert.deepEqual(z, { x: 0.45, y: 0.2, b: 0.25, h: 0.5 });
+  assert.deepEqual(m.sichtbareGroesse({ breite: 400, hoehe: 200, zuschnitt: z }), { breite: 100, hoehe: 100 });
+  assert.deepEqual(m.quellRechteck({ breite: 400, hoehe: 200 }), { sx: 0, sy: 0, sb: 400, sh: 200 });
+});
+
+test("Crop: annotations move into the new frame, outside anchors are dropped, undo restores", () => {
+  const s = new m.ProjektState(leer());
+  s.bilderHinzufuegen([bild("a", "x.jpg", { annotationen: [
+    { typ: "stern", id: "a_1", pos: [0.5, 0.5], farbe: "#FFFFFF", groesse: 1 },
+    { typ: "nummer", id: "a_2", pos: [0.9, 0.9], nummer: 1, text: "outside", farbe: "#FFFFFF", groesse: 1 },
+    { typ: "pfeil", id: "a_3", von: [0.0, 0.0], nach: [0.3, 0.3], farbe: "#FFFFFF", staerke: 1 },
+  ] })]);
+  const entfernt = s.zuschnittAnwenden("a", { x: 0.25, y: 0.25, b: 0.5, h: 0.5 });
+  assert.equal(entfernt, 1);
+  const b = s.bilder[0];
+  assert.deepEqual(b.zuschnitt, { x: 0.25, y: 0.25, b: 0.5, h: 0.5 });
+  assert.deepEqual(b.annotationen.map(a => a.id), ["a_1", "a_3"]);
+  assert.deepEqual(b.annotationen[0].pos, [0.5, 0.5]);
+  assert.deepEqual(b.annotationen[1].nach, [0.09999999999999998, 0.09999999999999998]);
+  s.zuschnittZuruecksetzen("a");
+  assert.equal(b.zuschnitt, undefined);
+  assert.deepEqual(b.annotationen[0].pos, [0.5, 0.5]);
+  s.undo(); // back to cropped
+  assert.deepEqual(s.bilder[0].zuschnitt, { x: 0.25, y: 0.25, b: 0.5, h: 0.5 });
+  s.undo(); // back to uncropped with all three annotations
+  assert.equal(s.bilder[0].zuschnitt, undefined);
+  assert.equal(s.bilder[0].annotationen.length, 3);
+});
+
+test("Arrow label: placed beyond the tail, away from the tip, inside the image", () => {
+  const near = (p, q) => assert.ok(Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9, JSON.stringify(p) + " != " + JSON.stringify(q));
+  const g = [0.01, 0.01];
+  // tail to the lower right of the tip: text starts right/below the tail
+  near(m.textPositionAmPfeil([0.5, 0.5], [0.2, 0.2], 0.1, 0.04, g), [0.5 + 0.01 / Math.SQRT2, 0.5 + 0.01 / Math.SQRT2]);
+  // tail left of the tip (horizontal): text ends at the tail, vertically centred
+  near(m.textPositionAmPfeil([0.3, 0.5], [0.6, 0.5], 0.1, 0.04, g), [0.19, 0.48]);
+  // tail straight above the tip: text centred above the tail
+  near(m.textPositionAmPfeil([0.5, 0.3], [0.5, 0.6], 0.1, 0.04, g), [0.45, 0.25]);
+  // at the image edge: clamped inside
+  near(m.textPositionAmPfeil([0.98, 0.99], [0.5, 0.5], 0.1, 0.04, g), [0.9, 0.96]);
+  near(m.textPositionAmPfeil([0.01, 0.02], [0.5, 0.5], 0.1, 0.04, g), [0, 0]);
 });
