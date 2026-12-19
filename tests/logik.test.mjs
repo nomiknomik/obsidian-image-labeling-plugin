@@ -213,6 +213,30 @@ test("Crop: rectangle from drag points, too small = null, nested crops combine",
   assert.deepEqual(m.quellRechteck({ breite: 400, hoehe: 200 }), { sx: 0, sy: 0, sb: 400, sh: 200 });
 });
 
+test("Crop handles: hit test (corners > edges > inside), dragging, moving, clamping", () => {
+  const r = { x: 0.2, y: 0.2, b: 0.6, h: 0.6 };
+  const t = 0.02;
+  assert.equal(m.griffTreffer(r, [0.21, 0.19], t, t), "nw");
+  assert.equal(m.griffTreffer(r, [0.8, 0.8], t, t), "se");
+  assert.equal(m.griffTreffer(r, [0.5, 0.2], t, t), "n");
+  assert.equal(m.griffTreffer(r, [0.3, 0.81], t, t), "s"); // whole edge grabbable
+  assert.equal(m.griffTreffer(r, [0.19, 0.5], t, t), "w");
+  assert.equal(m.griffTreffer(r, [0.5, 0.5], t, t), "innen");
+  assert.equal(m.griffTreffer(r, [0.05, 0.5], t, t), null);
+  // whole image: handles sit on the frame border
+  assert.equal(m.griffTreffer(m.ZUSCHNITT_VOLL, [0.99, 0.995], t, t), "se");
+  assert.equal(m.griffTreffer(m.ZUSCHNITT_VOLL, [0.5, 0.005], t, t), "n");
+  assert.ok(m.istVollbild(m.ZUSCHNITT_VOLL) && !m.istVollbild(r));
+  const nah = (a, b) => Object.keys(b).forEach(k => assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k}: ${a[k]} != ${b[k]}`));
+  nah(m.rechteckZiehen(m.ZUSCHNITT_VOLL, "se", -0.4, -0.3), { x: 0, y: 0, b: 0.6, h: 0.7 });
+  nah(m.rechteckZiehen(m.ZUSCHNITT_VOLL, "w", 0.25, 0.4), { x: 0.25, y: 0, b: 0.75, h: 1 }); // edge ignores dy
+  nah(m.rechteckZiehen(r, "ne", 0.5, -0.5), { x: 0.2, y: 0, b: 0.8, h: 0.8 }); // clamped to the frame
+  nah(m.rechteckZiehen(r, "n", 0, 0.9), { x: 0.2, y: 0.8 - m.ZUSCHNITT_MIN, b: 0.6, h: m.ZUSCHNITT_MIN }); // never below min size
+  nah(m.rechteckZiehen(r, "innen", 0.5, -0.1), { x: 0.4, y: 0.1, b: 0.6, h: 0.6 }); // moved, stops at the border
+  assert.deepEqual(Object.keys(m.griffPositionen(r)).length, 8);
+  assert.deepEqual(m.griffPositionen(r).e, [0.8, 0.5]);
+});
+
 test("Crop: annotations move into the new frame, outside anchors are dropped, undo restores", () => {
   const s = new m.ProjektState(leer());
   s.bilderHinzufuegen([bild("a", "x.jpg", { annotationen: [

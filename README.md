@@ -14,7 +14,9 @@ photos, usable for any images.
 - Sort by EXIF capture time, file name (natural order), file date or manually.
 - Tools: arrow (direction adjustable), star, asterisk, numbered marker, text. Each mark is drawn
   with a dark outline for readability on red backgrounds.
-- **Crop** per image: click "Crop", drag a rectangle, "Apply crop" (Enter; Esc cancels).
+- **Crop** per image: click "Crop" – the whole image is preselected. Drag the dots at the corners
+  or the small rectangles at the edges to adjust it (drag inside to move it, outside to draw a new
+  one), then "Apply crop" (Enter; Esc cancels).
   Annotations move with the image; those outside the crop are removed (undo brings them back).
   The crop is applied when saving – in native note mode the cropped image replaces the file (original to the system trash).
   Until then "Remove crop" shows the whole image again.

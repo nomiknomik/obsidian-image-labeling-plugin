@@ -12,12 +12,15 @@ import { bloeckeFinden, eintraegeNormalisieren, GefundenerBlock, NormalisierterE
 import { speichern, speichernNativ, Ziel } from "./speichern";
 import { bildLinksFinden, textBereichLesen } from "./nativ";
 import { Annotation, Bild, FARBNAMEN, FARBPALETTE, PfeilAnnotation, Punkt, SortierModus, Werkzeug, Zuschnitt } from "./typen";
-import { rechteckAusPunkten, sichtbareGroesse } from "./zuschnitt";
+import { griffPositionen, griffTreffer, istVollbild, rechteckAusPunkten, rechteckZiehen, sichtbareGroesse, ZUSCHNITT_VOLL, ZuschnittGriff } from "./zuschnitt";
 
 // Arrow tool: back to Select this long after the last arrow (and its label).
 export const AUTO_AUSWAHL_MS = 3000;
 
 export const VIEW_TYP = "op-bild-labeling-editor";
+// Crop handles: dot radius in pixels and cursor classes per handle.
+const ZUSCHNITT_GRIFF_RADIUS = 6;
+const ZUSCHNITT_CURSOR_KLASSEN = ["nw", "n", "ne", "e", "se", "s", "sw", "w", "innen"].map(g => "opbl-griff-" + g);
 
 // Only these files are adopted from a note's block (same rule as the file import).
 const ISTBILD = /\.(png|jpe?g)$/i;
@@ -188,7 +191,7 @@ export class OpBildView extends ItemView {
     Object.assign(this.el, { btnLoeschen, btnUndo, btnRedo });
     wz.createDiv("opbl-trenner");
     const btnCrop = wz.createEl("button", { text: "Crop" });
-    btnCrop.title = "Crop the image: drag a rectangle, then apply (Enter). Esc cancels.";
+    btnCrop.title = "Crop the image: drag the handles at the corners and edges (or draw a new rectangle), then apply (Enter). Esc cancels.";
     btnCrop.onclick = () => this.zuschnittStarten();
     const btnCropOk = wz.createEl("button", { text: "Apply crop", cls: "mod-cta" });
     btnCropOk.onclick = () => this.zuschnittUebernehmen();
@@ -644,6 +647,7 @@ export class OpBildView extends ItemView {
     else this.auswahlMarkieren(b, zielBreite, zielHoehe);
     c.toggleClass("opbl-werkzeug-auswahl", this.state.werkzeug === "auswahl" && this.zuschnittBildId !== b.id);
     c.toggleClass("opbl-zuschnitt-modus", this.zuschnittBildId === b.id);
+    if (this.zuschnittBildId !== b.id) for (const k of ZUSCHNITT_CURSOR_KLASSEN) c.removeClass(k);
   }
 
   // Crop mode: darken everything outside the rectangle (view only).
@@ -662,6 +666,30 @@ export class OpBildView extends ItemView {
     ctx.strokeStyle = "rgba(255,255,255,0.95)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, rb, rh);
+    // Handles: dots at the corners, small rectangles at the edge middles.
+    // Kept fully on the canvas so they stay visible when the rectangle
+    // covers the whole image.
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.lineWidth = 1.5;
+    const rad = ZUSCHNITT_GRIFF_RADIUS, lang = 16, kurz = 6;
+    const innen = (v: number, max: number, rand: number) => Math.min(max - rand, Math.max(rand, v));
+    for (const [griff, p] of Object.entries(griffPositionen(r))) {
+      if (griff.length === 2) { // corner
+        const gx = innen(p[0] * w, w, rad + 1), gy = innen(p[1] * h, h, rad + 1);
+        ctx.beginPath();
+        ctx.arc(gx, gy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const waagrecht = griff === "n" || griff === "s";
+        const gb = waagrecht ? lang : kurz, gh = waagrecht ? kurz : lang;
+        const gx = innen(p[0] * w, w, gb / 2 + 1) - gb / 2, gy = innen(p[1] * h, h, gh / 2 + 1) - gh / 2;
+        ctx.fillRect(gx, gy, gb, gh);
+        ctx.strokeRect(gx, gy, gb, gh);
+      }
+    }
     ctx.restore();
   }
 
@@ -671,9 +699,10 @@ export class OpBildView extends ItemView {
     if (!b) return;
     this.autoAuswahlStoppen(); // no tool switch while cropping
     this.zuschnittBildId = b.id;
-    this.zuschnittRechteck = null;
+    this.zuschnittRechteck = { ...ZUSCHNITT_VOLL }; // start with the whole image
     this.state.annotationAuswaehlen(null);
-    this.status("Crop: drag a rectangle over the image, then apply (Enter). Esc cancels.");
+    this.status("Crop: drag the handles at the corners and edges (or drag inside to move), then apply (Enter). Esc cancels.");
+    this.neuZeichnen();
   }
 
   private zuschnittBeenden(): void {
@@ -690,6 +719,7 @@ export class OpBildView extends ItemView {
     this.zuschnittBildId = null;
     this.zuschnittRechteck = null;
     this.status("");
+    if (istVollbild(r)) { this.neuZeichnen(); return; } // nothing to crop
     const entfernt = this.state.zuschnittAnwenden(id, r);
     if (entfernt) new Notice(`${entfernt} annotation(s) outside the crop were removed (undo restores them).`);
   }
@@ -783,7 +813,19 @@ export class OpBildView extends ItemView {
     let ziehStart: Punkt | null = null;
     let neueAnnotation: Annotation | null = null;
     let bewegt: { annotation: Annotation; modus: "von" | "nach" | "ganz"; startPos?: Punkt; orig: Annotation } | null = null;
-    let zuschnittStart: Punkt | null = null;
+    // Crop drag: handle (or "neu" = draw a new rectangle), start point, rectangle at drag start.
+    let zuschnittZug: { griff: ZuschnittGriff | "neu"; start: Punkt; orig: Zuschnitt | null } | null = null;
+    const griffUnter = (pos: Punkt): ZuschnittGriff | null => {
+      const r = this.zuschnittRechteck;
+      if (!r) return null;
+      const box = canvas.getBoundingClientRect();
+      const tol = ZUSCHNITT_GRIFF_RADIUS + 5; // pixels
+      return griffTreffer(r, pos, tol / Math.max(1, box.width), tol / Math.max(1, box.height));
+    };
+    const zuschnittCursor = (g: ZuschnittGriff | "neu" | null) => {
+      for (const k of ZUSCHNITT_CURSOR_KLASSEN) canvas.removeClass(k);
+      if (g && g !== "neu") canvas.addClass("opbl-griff-" + g);
+    };
 
     const relPos = (ev: MouseEvent): Punkt => {
       const r = canvas.getBoundingClientRect();
@@ -803,8 +845,12 @@ export class OpBildView extends ItemView {
 
       if (this.zuschnittBildId === b.id) {
         canvas.setPointerCapture(ev.pointerId);
-        zuschnittStart = pos;
-        this.zuschnittRechteck = null;
+        const r = this.zuschnittRechteck;
+        let griff: ZuschnittGriff | "neu" = griffUnter(pos) ?? "neu";
+        // Moving a rectangle that covers the whole image is pointless: draw a new one instead.
+        if (griff === "innen" && r && istVollbild(r)) griff = "neu";
+        zuschnittZug = { griff, start: pos, orig: r ? { ...r } : null };
+        zuschnittCursor(griff);
         return;
       }
 
@@ -859,12 +905,16 @@ export class OpBildView extends ItemView {
       const b = this.state.aktivesBild();
       if (!b) return;
       const pos = relPos(ev);
-      if (zuschnittStart) {
-        this.zuschnittRechteck = rechteckAusPunkten(zuschnittStart, pos);
+      if (zuschnittZug) {
+        const { griff, start, orig } = zuschnittZug;
+        this.zuschnittRechteck = griff === "neu" || !orig
+          ? rechteckAusPunkten(start, pos) ?? orig
+          : rechteckZiehen(orig, griff, pos[0] - start[0], pos[1] - start[1]);
         this.editorZeichnen();
         this.werkzeugleisteAktualisieren();
         return;
       }
+      if (this.zuschnittBildId === b.id) { zuschnittCursor(griffUnter(pos)); return; }
       if (bewegt) {
         const { modus, orig } = bewegt;
         let akt: Partial<Annotation>;
@@ -895,8 +945,8 @@ export class OpBildView extends ItemView {
       const b = this.state.aktivesBild();
       if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
       canvas.removeClass("opbl-verschiebt");
-      if (zuschnittStart) {
-        zuschnittStart = null;
+      if (zuschnittZug) {
+        zuschnittZug = null;
         this.werkzeugleisteAktualisieren();
         return;
       }

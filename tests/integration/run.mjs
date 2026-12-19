@@ -351,7 +351,7 @@ await check("Native note: all embedded images load, only the edited one is overw
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
 });
 
-await check("Crop: drag a rectangle, apply, save - the vault file gets the cropped size", async () => {
+await check("Crop: whole image preselected, drag handles/move, apply, save - the vault file gets the cropped size", async () => {
   const pfad = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].vaultPfad);
   const groesse = p => page.evaluate(async p => {
     const bmp = await createImageBitmap(new Blob([window.__app.vault.dateien.get(p).inhalt]));
@@ -360,19 +360,32 @@ await check("Crop: drag a rectangle, apply, save - the vault file gets the cropp
   const vorher = await groesse(pfad);
   await page.evaluate(() => { const v = window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view; v.state.bildAuswaehlen(v.state.bilder[1].id); });
   await knopf("Crop").click();
+  const rechteck = () => page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.zuschnittRechteck);
+  assert.deepEqual(await rechteck(), { x: 0, y: 0, b: 1, h: 1 }, "whole image preselected");
   const box = await page.locator("canvas.opbl-canvas").boundingBox();
-  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.7, { steps: 4 });
-  await page.mouse.up();
+  const ziehen = async (x1, y1, x2, y2) => {
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 4 });
+    await page.mouse.up();
+  };
+  // corner dot bottom right, then top left corner, then nudge the right edge and back
+  await ziehen(0.998, 0.998, 0.5, 0.6);
+  await ziehen(0.002, 0.002, 0.1, 0.2);
+  await page.locator("canvas.opbl-canvas").screenshot({ path: path.join(out, "zuschnitt-griffe.png") });
+  await ziehen(0.3, 0.4, 0.4, 0.5); // inside: move the rectangle
+  const r = await rechteck();
+  assert.ok(Math.abs(r.x - 0.2) < 0.02 && Math.abs(r.y - 0.3) < 0.02 && Math.abs(r.b - 0.4) < 0.02 && Math.abs(r.h - 0.4) < 0.02, "handles + move: " + JSON.stringify(r));
+  await ziehen(0.6, 0.5, 0.75, 0.5); // right edge rectangle: wider
+  await ziehen(0.4, 0.7, 0.4, 0.8); // bottom edge: taller
   await page.screenshot({ path: path.join(out, "zuschnitt.png") });
   await knopf("Apply crop").click();
   const z = await page.evaluate(() => window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
-  assert.ok(z && Math.abs(z.b - 0.5) < 0.02 && Math.abs(z.h - 0.5) < 0.02, "crop stored: " + JSON.stringify(z));
+  assert.ok(z && Math.abs(z.x - 0.2) < 0.02 && Math.abs(z.y - 0.3) < 0.02 && Math.abs(z.b - 0.55) < 0.02 && Math.abs(z.h - 0.5) < 0.02, "crop stored: " + JSON.stringify(z));
   await knopf("Save edited images").click();
   await page.waitForFunction(() => !window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.bilder[1].zuschnitt);
   const nachher = await groesse(pfad);
-  assert.ok(Math.abs(nachher[0] - vorher[0] / 2) <= 2 && Math.abs(nachher[1] - vorher[1] / 2) <= 2, `${vorher} -> ${nachher}`);
+  assert.ok(Math.abs(nachher[0] - vorher[0] * 0.55) <= 3 && Math.abs(nachher[1] - vorher[1] / 2) <= 2, `${vorher} -> ${nachher}`);
 });
 
 await check("Arrow label: prompt after drawing, Esc/empty = arrow only, one undo step, back to Select after 3 s", async () => {
