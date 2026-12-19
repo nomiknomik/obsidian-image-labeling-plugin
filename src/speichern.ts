@@ -89,7 +89,6 @@ async function zielPfadFuerBild(app: App, einst: PluginEinstellungen, name: stri
 // may be "permanently delete".
 export async function ersetzenMitPapierkorb(app: App, datei: TFile, bytes: ArrayBuffer): Promise<TFile> {
   const pfad = datei.path;
-  // eslint-disable-next-line obsidianmd/prefer-file-manager-trash-file -- originals must stay restorable even if "Deleted files" is set to permanently delete
   await app.vault.trash(datei, true);
   return app.vault.createBinary(pfad, bytes);
 }
