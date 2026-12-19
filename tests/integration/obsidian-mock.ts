@@ -161,8 +161,10 @@ export class Modal {
     this.titleEl = (this.modalEl as any).createDiv("modal-title");
     this.contentEl = (this.modalEl as any).createDiv("modal-content");
   }
-  open() { document.body.appendChild(this.modalEl); (this as any).onOpen?.(); }
-  close() { this.modalEl.remove(); (this as any).onClose?.(); }
+  // Esc closes like in Obsidian
+  private esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") this.close(); };
+  open() { document.body.appendChild(this.modalEl); document.addEventListener("keydown", this.esc); (this as any).onOpen?.(); }
+  close() { document.removeEventListener("keydown", this.esc); this.modalEl.remove(); (this as any).onClose?.(); }
 }
 export class Setting {
   settingEl: HTMLElement;

@@ -12,7 +12,7 @@ const fixtures = path.join(hier, "fixtures");
 // TS-Module fuer Node buendeln (kein Obsidian-Import in diesen Modulen).
 const code = buildSync({
   stdin: {
-    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten"; export * from "./src/nativ"; export * from "./src/zuschnitt";`,
+    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten"; export * from "./src/nativ"; export * from "./src/zuschnitt"; export { textPositionAmPfeil } from "./src/renderer";`,
     resolveDir: path.join(hier, ".."), loader: "ts",
   },
   bundle: true, format: "esm", platform: "neutral", write: false,
@@ -235,4 +235,18 @@ test("Crop: annotations move into the new frame, outside anchors are dropped, un
   s.undo(); // back to uncropped with all three annotations
   assert.equal(s.bilder[0].zuschnitt, undefined);
   assert.equal(s.bilder[0].annotationen.length, 3);
+});
+
+test("Arrow label: placed beyond the tail, away from the tip, inside the image", () => {
+  const near = (p, q) => assert.ok(Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9, JSON.stringify(p) + " != " + JSON.stringify(q));
+  const g = [0.01, 0.01];
+  // tail to the lower right of the tip: text starts right/below the tail
+  near(m.textPositionAmPfeil([0.5, 0.5], [0.2, 0.2], 0.1, 0.04, g), [0.5 + 0.01 / Math.SQRT2, 0.5 + 0.01 / Math.SQRT2]);
+  // tail left of the tip (horizontal): text ends at the tail, vertically centred
+  near(m.textPositionAmPfeil([0.3, 0.5], [0.6, 0.5], 0.1, 0.04, g), [0.19, 0.48]);
+  // tail straight above the tip: text centred above the tail
+  near(m.textPositionAmPfeil([0.5, 0.3], [0.5, 0.6], 0.1, 0.04, g), [0.45, 0.25]);
+  // at the image edge: clamped inside
+  near(m.textPositionAmPfeil([0.98, 0.99], [0.5, 0.5], 0.1, 0.04, g), [0.9, 0.96]);
+  near(m.textPositionAmPfeil([0.01, 0.02], [0.5, 0.5], 0.1, 0.04, g), [0, 0]);
 });

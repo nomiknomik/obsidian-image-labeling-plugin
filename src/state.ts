@@ -356,8 +356,10 @@ export class ProjektState {
     this.redoStack = [];
   }
 
-  annotationHinzufuegen(bildId: string, annotation: Annotation): void {
-    this.snapshot();
+  // mitSnapshot = false joins the previous undo step (label of a fresh arrow:
+  // one undo removes arrow and label together).
+  annotationHinzufuegen(bildId: string, annotation: Annotation, mitSnapshot = true): void {
+    if (mitSnapshot) this.snapshot();
     const b = this.bilder.find(x => x.id === bildId);
     if (!b) return;
     b.annotationen.push(annotation);

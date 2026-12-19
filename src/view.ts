@@ -3,7 +3,7 @@
 import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type OpBildLabelingPlugin from "./main";
 import { ProjektState } from "./state";
-import { deckkraftAlt, zeichneAnnotation, zeichneBild, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
+import { deckkraftAlt, zeichneAnnotation, zeichneBild, textPositionAmPfeil, textSchriftPx, trefferAnnotation, trefferPfeilEndpunkt } from "./renderer";
 import { erzeugeMarkdown } from "./markdown";
 import { sortierbarMachen } from "./sortable";
 import { basisname, bildAusDatei, bildElementLaden, istBildDatei } from "./quelle";
@@ -11,8 +11,11 @@ import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge
 import { bloeckeFinden, eintraegeNormalisieren, GefundenerBlock, NormalisierterEintrag } from "./projektdaten";
 import { speichern, speichernNativ, Ziel } from "./speichern";
 import { bildLinksFinden, textBereichLesen } from "./nativ";
-import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug, Zuschnitt } from "./typen";
+import { Annotation, Bild, FARBNAMEN, FARBPALETTE, PfeilAnnotation, Punkt, SortierModus, Werkzeug, Zuschnitt } from "./typen";
 import { rechteckAusPunkten, sichtbareGroesse } from "./zuschnitt";
+
+// Arrow tool: back to Select this long after the last arrow (and its label).
+export const AUTO_AUSWAHL_MS = 3000;
 
 export const VIEW_TYP = "op-bild-labeling-editor";
 
@@ -37,6 +40,7 @@ export class OpBildView extends ItemView {
   // (relative to the visible frame). Not persisted, only a view state.
   private zuschnittBildId: string | null = null;
   private zuschnittRechteck: Zuschnitt | null = null;
+  private autoAuswahlTimer: number | null = null; // arrow tool -> Select after a pause
 
   constructor(leaf: WorkspaceLeaf, private plugin: OpBildLabelingPlugin) {
     super(leaf);
@@ -60,6 +64,7 @@ export class OpBildView extends ItemView {
     if (this.state?.schmutzig && this.state.bilder.length) {
       new Notice("Image Labeling: unsaved changes were discarded.");
     }
+    this.autoAuswahlStoppen();
     this.urlsFreigeben();
   }
 
@@ -149,7 +154,7 @@ export class OpBildView extends ItemView {
     this.el.wz = wz;
     WERKZEUGE.forEach(([w, t]) => {
       const b = wz.createEl("button", { text: t, cls: "opbl-wz-btn", attr: { "data-werkzeug": w } });
-      b.onclick = () => this.state.werkzeugSetzen(w);
+      b.onclick = () => { this.autoAuswahlStoppen(); this.state.werkzeugSetzen(w); };
     });
     wz.createDiv("opbl-trenner");
     const swatches = wz.createSpan("opbl-swatches");
@@ -664,6 +669,7 @@ export class OpBildView extends ItemView {
   private zuschnittStarten(): void {
     const b = this.state.aktivesBild();
     if (!b) return;
+    this.autoAuswahlStoppen(); // no tool switch while cropping
     this.zuschnittBildId = b.id;
     this.zuschnittRechteck = null;
     this.state.annotationAuswaehlen(null);
@@ -790,6 +796,7 @@ export class OpBildView extends ItemView {
     this.registerDomEvent(canvas, "pointerdown", async (ev: PointerEvent) => {
       const b = this.state.aktivesBild();
       if (!b || ev.button !== 0) return;
+      this.autoAuswahlStoppen(); // still drawing: no automatic switch to Select
       this.contentEl.focus({ preventScroll: true });
       const pos = relPos(ev);
       const s = this.state;
@@ -884,7 +891,7 @@ export class OpBildView extends ItemView {
       }
     });
 
-    this.registerDomEvent(canvas, "pointerup", (ev: PointerEvent) => {
+    this.registerDomEvent(canvas, "pointerup", async (ev: PointerEvent) => {
       const b = this.state.aktivesBild();
       if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
       canvas.removeClass("opbl-verschiebt");
@@ -897,9 +904,12 @@ export class OpBildView extends ItemView {
         bewegt = null;
       } else if (neueAnnotation && b) {
         const a = neueAnnotation;
+        neueAnnotation = null;
+        ziehStart = null;
         const lang = a.typ !== "pfeil" || Math.hypot(a.nach[0] - a.von[0], a.nach[1] - a.von[1]) > 0.005;
         if (lang) this.state.annotationHinzufuegen(b.id, a);
         else this.neuZeichnen();
+        if (lang && a.typ === "pfeil") await this.pfeilBeschriften(b, a);
       }
       neueAnnotation = null;
       ziehStart = null;
@@ -923,6 +933,41 @@ export class OpBildView extends ItemView {
         this.state.annotationAktualisieren(b.id, treffer.id, { von: treffer.nach, nach: treffer.von });
       }
     });
+  }
+
+  // After drawing an arrow: ask for a label (Esc / empty = arrow only). The
+  // label is a normal text annotation beyond the tail, so it can be moved and
+  // edited on its own; one undo removes arrow and label together. Then the
+  // tool switches back to Select after a short pause.
+  private async pfeilBeschriften(b: Bild, pfeil: PfeilAnnotation): Promise<void> {
+    const text = ((await textAbfragen(this.app, "Arrow label (optional)")) ?? "").trim();
+    const s = this.state;
+    if (text && b.annotationen.some(a => a.id === pfeil.id)) {
+      const c = this.canvas;
+      const groesse = s.neueGroesse;
+      const px = textSchriftPx(c.width / 250, groesse);
+      this.ctx.save();
+      this.ctx.font = `${px}px sans-serif`;
+      const breite = this.ctx.measureText(text).width / c.width;
+      this.ctx.restore();
+      const abstand: [number, number] = [px * 0.6 / c.width, px * 0.6 / c.height];
+      const pos = textPositionAmPfeil(pfeil.von, pfeil.nach, breite, px * 1.15 / c.height, abstand);
+      s.annotationHinzufuegen(b.id, { typ: "text", id: s.neueAnnotationId(), pos, text, farbe: pfeil.farbe, groesse, deckkraft: pfeil.deckkraft }, false);
+    }
+    this.autoAuswahlStarten();
+  }
+
+  private autoAuswahlStarten(): void {
+    this.autoAuswahlStoppen();
+    this.autoAuswahlTimer = window.setTimeout(() => {
+      this.autoAuswahlTimer = null;
+      if (this.state.werkzeug === "pfeil") this.state.werkzeugSetzen("auswahl");
+    }, AUTO_AUSWAHL_MS);
+  }
+
+  private autoAuswahlStoppen(): void {
+    if (this.autoAuswahlTimer !== null) window.clearTimeout(this.autoAuswahlTimer);
+    this.autoAuswahlTimer = null;
   }
 
   private vorschau(b: Bild, a: Annotation): void {

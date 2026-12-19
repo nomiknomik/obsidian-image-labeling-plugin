@@ -14,6 +14,12 @@
   **system trash** (fallback: the vault's `.trash` folder, e.g. on mobile), independent of the
   "Deleted files" setting. The new image is then created under the same name and path, so links
   stay valid and the original can be restored.
+- **Arrow label.** After drawing an arrow a prompt asks for a label; the text is placed just
+  beyond the tail in the arrow's colour (a normal text annotation: movable, double-click to
+  edit). Esc or an empty entry keeps the arrow alone. One undo removes arrow and label.
+- **Arrow tool switches back to Select** 3 seconds after the last arrow (counted from closing
+  the prompt). Starting the next arrow within that time keeps the tool; choosing another tool
+  by hand is never overridden.
 
 ## 0.4.0 – 2026-12-19
 

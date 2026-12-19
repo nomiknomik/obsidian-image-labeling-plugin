@@ -16,8 +16,10 @@ photos, usable for any images.
   with a dark outline for readability on red backgrounds.
 - **Crop** per image: click "Crop", drag a rectangle, "Apply crop" (Enter; Esc cancels).
   Annotations move with the image; those outside the crop are removed (undo brings them back).
-  The crop is applied when saving – in native note mode the cropped image overwrites the file.
+  The crop is applied when saving – in native note mode the cropped image replaces the file (original to the system trash).
   Until then "Remove crop" shows the whole image again.
+- After drawing an arrow you are asked for an optional label (Esc = arrow only); 3 seconds
+  after the last arrow the tool switches back to Select.
 - Per image: title, note, footnotes from numbered markers, undo/redo, include/exclude.
 - File names are today's date + optional prefix + running number (`2026-12-01_OP1_01.jpg`);
   original names are always replaced. Alternatively a custom name with a running number.
