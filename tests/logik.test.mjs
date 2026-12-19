@@ -12,7 +12,7 @@ const fixtures = path.join(hier, "fixtures");
 // TS-Module fuer Node buendeln (kein Obsidian-Import in diesen Modulen).
 const code = buildSync({
   stdin: {
-    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten";`,
+    contents: `export * from "./src/exif"; export * from "./src/state"; export * from "./src/markdown"; export * from "./src/projektdaten"; export * from "./src/nativ";`,
     resolveDir: path.join(hier, ".."), loader: "ts",
   },
   bundle: true, format: "esm", platform: "neutral", write: false,
@@ -185,4 +185,21 @@ test("Project data: compression, find and replace block", async () => {
   const g1 = await m.bloeckeFinden("A\n" + v1 + "\nB");
   assert.deepEqual(g1[0].daten, daten);
   assert.equal(m.blockErsetzen("A\n" + v1 + "\nB", "abc12345", "NEU"), "A\nNEU\n\nB");
+});
+
+test("native mode: finds embeds in order, unique, png/jpg only, no URLs", () => {
+  const t = "a ![[x.jpg|400]] b ![](<my pic.png>) c ![[x.jpg]] ![[doc.pdf]] ![](https://e.com/a.png) ![](p%20q.jpeg)";
+  assert.deepEqual(m.bildLinksFinden(t), ["x.jpg", "my pic.png", "p q.jpeg"]);
+});
+
+test("native mode: text region is written below the embed, idempotent, readable", () => {
+  const t0 = "intro\n![[ordner/x.jpg]]\nrest";
+  const a = m.textBereichSchreiben(t0, "x.jpg", { titel: "Situs", fussnoten: ["Artery", "Ureter"], notiz: "free" });
+  assert.equal(a, "intro\n![[ordner/x.jpg]]\n%%opbl-text x.jpg%%\n##### Situs\n\n1. Artery\n2. Ureter\n\nfree\n%%/opbl-text%%\nrest");
+  const b = m.textBereichSchreiben(a, "x.jpg", { titel: "Situs", fussnoten: ["Artery", "Ureter", "Vein"], notiz: "free" });
+  assert.equal(b.split("%%opbl-text").length, 2); // still one region
+  assert.deepEqual(m.textBereichLesen(b, "x.jpg"), { titel: "Situs", fussnoten: ["Artery", "Ureter", "Vein"], notiz: "free" });
+  // emptied text removes the region and restores the original note
+  assert.equal(m.textBereichSchreiben(b, "x.jpg", { titel: "", fussnoten: [], notiz: "" }), t0);
+  assert.equal(m.textBereichSchreiben(t0, "missing.jpg", { titel: "t", fussnoten: [], notiz: "" }), null);
 });

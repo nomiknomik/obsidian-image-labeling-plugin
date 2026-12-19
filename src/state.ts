@@ -93,6 +93,8 @@ export class ProjektState {
   // spaeteren Tag nicht alle Dateien umbenennt.
   datum: string | null = null;
   zielNotizPfad: string | null = null;
+  // Native-note mode: plain note with embeds, images are overwritten in place.
+  nativ = false;
 
   private horcher: (() => void)[] = [];
 
@@ -143,6 +145,7 @@ export class ProjektState {
     this.projektId = neueProjektId();
     this.datum = null;
     this.zielNotizPfad = null;
+    this.nativ = false;
     this.exportOptionen = { ...this.exportOptionen, praefix: "", eigenerName: "", notizTitel: "" };
     this.schmutzig = false;
     this.aendern();

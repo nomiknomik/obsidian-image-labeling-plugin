@@ -23,6 +23,9 @@ photos, usable for any images.
 - Hold **Space** to drag elements regardless of the active tool (the cursor turns into a hand).
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
+- **Plain notes:** run "Edit images of the current note" in any note with image embeds; all
+  embedded images load, only edited ones are overwritten in place, the note stays untouched
+  (optional: write title/footnotes/note below the images).
 - Re-open a saved block later and keep editing: the saved, annotated images are loaded straight
   from the vault (no originals needed). Only the vault file names, titles, notes and footnote
   texts are stored, compressed in a collapsed `<details>` element at the very bottom of the block.

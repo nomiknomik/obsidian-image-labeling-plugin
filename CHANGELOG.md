@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 – 2026-12-19
+
+- **Native note mode.** Start the plugin from any plain note ("Edit images of the current note",
+  file menu, or "Load from note…"): all png/jpg files embedded in the note (`![[…]]` and
+  `![](…)`) are loaded automatically. "Save edited images" overwrites **only the edited images**
+  in place (same file, same name, links stay valid); the note itself is not changed.
+- Optional checkbox "Also write title, footnotes and note below the images": inserts a small
+  `%%opbl-text …%%` region under each edited image (idempotent, read back when reopened).
+- Notes with a saved image block keep working as before.
+
 ## 0.3.0 – 2026-12-01
 
 - **The saved image is the image.** Reopening a note loads the annotated images straight from

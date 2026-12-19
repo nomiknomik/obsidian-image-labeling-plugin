@@ -9,7 +9,8 @@ import { sortierbarMachen } from "./sortable";
 import { basisname, bildAusDatei, bildElementLaden, istBildDatei } from "./quelle";
 import { bestaetigen, blockWaehlen, notizWaehlen, textAbfragen } from "./dialoge";
 import { bloeckeFinden, eintraegeNormalisieren, GefundenerBlock, NormalisierterEintrag } from "./projektdaten";
-import { speichern, Ziel } from "./speichern";
+import { speichern, speichernNativ, Ziel } from "./speichern";
+import { bildLinksFinden, textBereichLesen } from "./nativ";
 import { Annotation, Bild, FARBNAMEN, FARBPALETTE, Punkt, SortierModus, Werkzeug } from "./typen";
 
 export const VIEW_TYP = "op-bild-labeling-editor";
@@ -82,13 +83,14 @@ export class OpBildView extends ItemView {
       void this.dateienImportieren(dateien);
     };
     const btnAusNotiz = kopf.createEl("button", { text: "Load from note…" });
-    btnAusNotiz.title = "Reopen an image block saved earlier from a note";
+    btnAusNotiz.title = "Load the images of the current note (plain embeds or a saved image block)";
     btnAusNotiz.onclick = async () => {
       const datei = this.plugin.letzteMarkdownDatei();
       const bloecke = datei ? await bloeckeFinden(await this.app.vault.cachedRead(datei)) : [];
       if (datei && bloecke.length) { await this.ausNotizLaden(datei); return; }
+      if (datei && bildLinksFinden(await this.app.vault.cachedRead(datei)).length) { await this.nativLaden(datei); return; }
       const gewaehlt = await notizWaehlen(this.app);
-      if (gewaehlt) await this.ausNotizLaden(gewaehlt);
+      if (gewaehlt) await this.notizOeffnen(gewaehlt);
     };
     const btnReset = kopf.createEl("button", { text: "Reset" });
     btnReset.title = "Discard all loaded images and annotations";
@@ -192,6 +194,7 @@ export class OpBildView extends ItemView {
     // Ausgabe
     const ausgabe = root.createDiv("opbl-ausgabe");
     const opt = ausgabe.createDiv("opbl-export-optionen");
+    this.el.opt = opt;
     const lk = opt.createEl("label", { text: "Long edge" });
     const maxKante = lk.createEl("select", { cls: "dropdown" });
     [["0", "Original"], ["3000", "3000 px"], ["2000", "2000 px"], ["1600", "1600 px"]].forEach(([v, t]) => maxKante.createEl("option", { value: v, text: t }));
@@ -216,6 +219,7 @@ export class OpBildView extends ItemView {
     Object.assign(this.el, { maxKante, qualitaet, qualWert, praefix, eigenerName, notizTitel });
 
     const mdBereich = ausgabe.createDiv("opbl-markdown-bereich");
+    this.el.mdBereich = mdBereich;
     const md = mdBereich.createEl("textarea", { cls: "opbl-markdown", attr: { placeholder: "Markdown appears here as soon as at least one image is active. Freely editable." } });
     md.oninput = () => (this.markdownManuell = true);
     this.el.markdown = md;
@@ -238,6 +242,17 @@ export class OpBildView extends ItemView {
     btnWaehlen.title = "Save the images and insert the block at the end of a note you choose";
     btnWaehlen.onclick = () => this.speichernNach("waehlen");
     Object.assign(this.el, { btnUrsprung, btnNeueNotiz, btnAktuell, btnWaehlen });
+
+    // Native-note mode: only edited images are overwritten in place.
+    const nativ = ausgabe.createDiv("opbl-speichern");
+    const btnNativ = nativ.createEl("button", { text: "Save edited images", cls: "mod-cta" });
+    btnNativ.title = "Overwrite only the edited images in the vault. The note is not changed.";
+    btnNativ.onclick = () => void this.nativSpeichern();
+    const textLabel = nativ.createEl("label", { cls: "opbl-dim" });
+    const textBox = textLabel.createEl("input", { type: "checkbox" });
+    textLabel.createSpan({ text: " Also write title, footnotes and note below the images" });
+    textLabel.title = "Optional: inserts a small text region under each edited image in the note.";
+    Object.assign(this.el, { nativBereich: nativ, btnNativ, textBox });
 
     this.canvasEreignisse();
     this.tastatur();
@@ -352,6 +367,74 @@ export class OpBildView extends ItemView {
     new Notice(teile.join(". ") + ".", 8000);
   }
 
+  // Opens a note: image block (project data) or plain embeds (native mode).
+  async notizOeffnen(datei: TFile): Promise<void> {
+    const text = await this.app.vault.read(datei);
+    if ((await bloeckeFinden(text)).length) return this.ausNotizLaden(datei);
+    if (bildLinksFinden(text).length) return this.nativLaden(datei);
+    new Notice(`No images found in "${datei.basename}".`);
+  }
+
+  // Native mode: load ALL png/jpg files embedded anywhere in a plain note.
+  async nativLaden(datei: TFile): Promise<void> {
+    const text = await this.app.vault.read(datei);
+    const dateien: TFile[] = [];
+    for (const l of bildLinksFinden(text)) {
+      const f = this.app.metadataCache.getFirstLinkpathDest(l, datei.path);
+      if (f instanceof TFile && ISTBILD.test(f.name) && !dateien.includes(f)) dateien.push(f);
+    }
+    if (!dateien.length) { new Notice(`No images found in "${datei.basename}".`); return; }
+    if (this.state.schmutzig && this.state.bilder.length &&
+      !(await bestaetigen(this.app, "Replace project", "The current, unsaved project will be discarded.", "Discard"))) return;
+
+    this.status("Loading images from note…");
+    this.zuruecksetzen(false);
+    const s = this.state;
+    s.nativ = true;
+    s.zielNotizPfad = datei.path;
+    s.sortierModus = "unsortiert";
+    let fehler = 0;
+    for (const f of dateien) {
+      const png = /\.png$/i.test(f.name);
+      const img = await bildElementLaden(new Blob([await this.app.vault.readBinary(f)], { type: png ? "image/png" : "image/jpeg" }), this.urls).catch(() => null);
+      if (!img) { fehler++; continue; }
+      const t = textBereichLesen(text, f.name);
+      s.bilder.push({
+        id: s.neueBildId(), dateiname: f.name, exportBasisname: basisname(f.name), exportname: f.name,
+        format: png ? "png" : "jpeg", aufnahmezeit: null, hatExif: true, aktiv: true,
+        titel: t?.titel ?? "", notiz: t?.notiz ?? "", annotationen: [], img,
+        breite: img.naturalWidth, hoehe: img.naturalHeight, lastModifiedMs: f.stat.mtime, importReihenfolge: s.bilder.length + 1,
+        vaultPfad: f.path, fussnoten: t?.fussnoten ?? [], ausVault: true, festerName: f.name,
+      });
+    }
+    s.zaehlerNachLaden();
+    s.aktivesBildId = s.bilder[0]?.id ?? null;
+    s.schmutzig = false;
+    s.aendern();
+    this.status("");
+    new Notice(`${s.bilder.length} image(s) loaded from "${datei.basename}"` + (fehler ? `, ${fehler} could not be loaded` : "") + ". Only edited images are saved.", 6000);
+  }
+
+  private async nativSpeichern(): Promise<void> {
+    if (this.beschaeftigt) return;
+    const f = this.state.zielNotizPfad ? this.app.vault.getAbstractFileByPath(this.state.zielNotizPfad) : null;
+    if (!(f instanceof TFile)) { new Notice("The source note no longer exists."); return; }
+    this.beschaeftigt = true;
+    try {
+      const text = (this.el.textBox as HTMLInputElement).checked;
+      const erg = await speichernNativ(this.app, this.state, f, text, t => this.status(t));
+      await this.einbrennenAbschliessen(erg.neuEingebrannt);
+      new Notice(`${erg.bilderGeschrieben} edited image(s) saved` + (erg.bilderUebersprungen ? `, ${erg.bilderUebersprungen} unchanged` : "") + ".");
+    } catch (e) {
+      console.error("Image Labeling: saving failed", e);
+      new Notice("Saving failed: " + (e instanceof Error ? e.message : String(e)), 10000);
+    } finally {
+      this.beschaeftigt = false;
+      this.status("");
+      this.speicherKnoepfeAktualisieren();
+    }
+  }
+
   // Text between the start comment line and the end comment line
   // (the collapsed data element after the end comment is not part of it).
   private blockInhalt(block: string): string {
@@ -439,6 +522,18 @@ export class OpBildView extends ItemView {
   private speicherKnoepfeAktualisieren(): void {
     const ursprung = this.el.btnUrsprung;
     if (!ursprung) return;
+    const nativ = this.state.nativ;
+    this.el.nativBereich?.toggle(nativ);
+    this.el.opt?.toggle(!nativ);
+    this.el.mdBereich?.toggle(!nativ);
+    ursprung.parentElement?.toggle(!nativ);
+    if (nativ) {
+      const n = this.app.vault.getAbstractFileByPath(this.state.zielNotizPfad ?? "");
+      this.el.ziel.setText(n instanceof TFile ? `Native note: ${n.basename}` : "");
+      (this.el.btnNativ as HTMLButtonElement).disabled = this.beschaeftigt ||
+        !this.state.bilder.some(b => b.aktiv && (b.annotationen.length || ((this.el.textBox as HTMLInputElement).checked && (b.titel.trim() || b.notiz.trim()))));
+      return;
+    }
     const pfad = this.state.zielNotizPfad;
     const datei = pfad ? this.app.vault.getAbstractFileByPath(pfad) : null;
     ursprung.toggle(datei instanceof TFile);

@@ -308,6 +308,32 @@ await check("Reopen: renamed vault files are used, deselected images are discard
   assert.ok((await page.inputValue(".opbl-markdown")).includes("![[my-own-name.jpg]]"), "markdown uses the new name");
 });
 
+await check("Native note: all embedded images load, only the edited one is overwritten, note untouched", async () => {
+  const info = await page.evaluate(() => {
+    const v = window.__app.vault;
+    const bilder = [...v.dateien.entries()].filter(([p, e]) => /\.jpe?g$/i.test(p) && e.inhalt instanceof ArrayBuffer).slice(0, 2).map(([p]) => p);
+    const text = "# Plain note\n![[" + bilder[0] + "]]\nsome text\n![](" + bilder[1] + ")\n";
+    v.dateien.set("Native.md", { datei: Object.assign(new (v.getAbstractFileByPath(bilder[0]).constructor)(), { path: "Native.md", name: "Native.md" }), inhalt: text });
+    return { bilder, text };
+  });
+  const vorher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
+  await page.evaluate(() => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath("Native.md")));
+  let s = await st();
+  assert.equal(s.bilder.length, 2, "both embedded images loaded");
+  await page.evaluate(() => {
+    const v = window.__plugin.app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view;
+    v.state.bilder[0].annotationen.push({ typ: "stern", id: "nt1", pos: [0.5, 0.5], farbe: "#FFFFFF", groesse: 1 });
+    v.state.schmutzig = true; v.state.aendern();
+  });
+  await knopf("Save edited images").click();
+  await page.waitForFunction(() => document.querySelector(".opbl-ziel")?.textContent?.startsWith("Native note"));
+  await page.waitForTimeout(500);
+  const nachher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
+  assert.notEqual(nachher[0], vorher[0], "edited image rewritten");
+  assert.equal(nachher[1], vorher[1], "unedited image untouched");
+  assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
+});
+
 await check("No network access, no runtime errors", async () => {
   assert.deepEqual(netz.filter(u => !u.startsWith("blob:") && !u.startsWith("data:")), []);
   assert.deepEqual(konsolenFehler, []);

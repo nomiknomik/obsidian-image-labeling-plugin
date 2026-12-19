@@ -4,8 +4,9 @@
 import { addIcon, MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { EinstellungenTab, PluginEinstellungen, STANDARD_EINSTELLUNGEN } from "./einstellungen";
 import { OpBildView, VIEW_TYP } from "./view";
-import { bloeckeFinden } from "./projektdaten";
 import { UI_EINSTELLUNGEN_STANDARD } from "./state";
+import { bloeckeFinden } from "./projektdaten";
+import { bildLinksFinden } from "./nativ";
 
 // Symbol fuer Ribbon und Tab (100x100, currentColor wie Obsidians Lucide-Icons).
 const ICON_ID = "image-labeling";
@@ -34,7 +35,7 @@ export default class OpBildLabelingPlugin extends Plugin {
 
     this.addCommand({
       id: "aus-notiz-bearbeiten",
-      name: "Edit image block of the current note",
+      name: "Edit images of the current note",
       checkCallback: (pruefen: boolean) => {
         const datei = this.letzteMarkdownDatei();
         if (!datei) return false;
@@ -45,7 +46,7 @@ export default class OpBildLabelingPlugin extends Plugin {
 
     this.registerEvent(this.app.workspace.on("file-menu", (menu, datei) => {
       if (!(datei instanceof TFile) || datei.extension !== "md") return;
-      menu.addItem(item => item.setTitle("Edit image block (Image Labeling)").setIcon(ICON_ID)
+      menu.addItem(item => item.setTitle("Edit images of this note (Image Labeling)").setIcon(ICON_ID)
         .onClick(() => void this.ausNotizOeffnen(datei)));
     }));
 
@@ -100,13 +101,13 @@ export default class OpBildLabelingPlugin extends Plugin {
   }
 
   async ausNotizOeffnen(datei: TFile): Promise<void> {
-    const bloecke = await bloeckeFinden(await this.app.vault.read(datei));
-    if (!bloecke.length) {
-      new Notice(`No image block found in "${datei.basename}".`);
+    const text = await this.app.vault.read(datei);
+    if (!(await bloeckeFinden(text)).length && !bildLinksFinden(text).length) {
+      new Notice(`No images found in "${datei.basename}".`);
       return;
     }
     this.letzteNotiz = datei;
     const view = await this.editorOeffnen();
-    await view.ausNotizLaden(datei);
+    await view.notizOeffnen(datei);
   }
 }

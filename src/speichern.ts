@@ -7,6 +7,7 @@ import { bildAlsBytes } from "./renderer";
 import { heutigesDatum, ProjektState } from "./state";
 import { blockErsetzen, blockErzeugen, DATEN_VERSION, Projektdaten } from "./projektdaten";
 import type { PluginEinstellungen } from "./einstellungen";
+import { textBereichSchreiben } from "./nativ";
 import type { Annotation, Bild } from "./typen";
 
 export type Ziel =
@@ -254,3 +255,50 @@ export async function speichern(
   return { notiz, bilderGeschrieben: geschrieben, bilderUebersprungen: uebersprungen, markdownFeld: markdownNeu, neuEingebrannt };
 }
 
+
+// Native-note mode: only edited images are overwritten in place (same file,
+// same name, links stay valid). The note is not touched unless `textSchreiben`
+// is on - then title, footnotes and note of the edited images are written
+// below their embeds (idempotent region, see nativ.ts).
+export async function speichernNativ(
+  app: App, state: ProjektState, notiz: TFile, textSchreiben: boolean,
+  fortschritt: (t: string) => void = () => {},
+): Promise<SpeicherErgebnis> {
+  const aktive = state.bilder.filter(b => b.aktiv);
+  const bearbeitet = aktive.filter(b => b.annotationen.length || (textSchreiben && (b.titel.trim() || b.notiz.trim())));
+  if (!bearbeitet.length) throw new Error("No edited image to save.");
+
+  const neuEingebrannt: { bild: Bild; annotationen: Annotation[] }[] = [];
+  let geschrieben = 0, i = 0;
+  for (const b of bearbeitet) {
+    i++;
+    const datei = eigeneDatei(app, b);
+    if (!datei) throw new Error(`"${b.exportname}" no longer exists in the vault.`);
+    if (b.annotationen.length) {
+      fortschritt(`Saving image ${i}/${bearbeitet.length}…`);
+      const eingebrannt = [...b.annotationen];
+      const bytes = await bildAlsBytes(b, state.exportOptionen.maxKante, state.exportOptionen.qualitaet);
+      await app.vault.modifyBinary(datei, bytes);
+      geschrieben++;
+      neuEingebrannt.push({ bild: b, annotationen: eingebrannt });
+    }
+  }
+
+  if (textSchreiben) {
+    const texte = bearbeitet.map(b => ({
+      name: (b.vaultPfad ?? b.exportname).split("/").pop() as string,
+      titel: b.titel,
+      fussnoten: [...b.fussnoten, ...b.annotationen.filter(a => a.typ === "nummer").map(a => a.text)],
+      notiz: b.notiz,
+    }));
+    await app.vault.process(notiz, text => {
+      let neu = text;
+      for (const t of texte) neu = textBereichSchreiben(neu, t.name, t) ?? neu;
+      return neu;
+    });
+  }
+
+  state.schmutzig = false;
+  state.aendern();
+  return { notiz, bilderGeschrieben: geschrieben, bilderUebersprungen: aktive.length - bearbeitet.length, markdownFeld: "", neuEingebrannt };
+}
