@@ -65,6 +65,8 @@ const vault = () => page.evaluate(() => [...window.__app.vault.dateien.entries()
 const notizText = async name => (await vault()).find(d => d.p === name)?.text;
 const notices = () => page.evaluate(() => window.__notices.splice(0));
 const modalEingabe = async text => { await page.waitForSelector(".modal input"); await page.fill(".modal input", text); await page.press(".modal input", "Enter"); await page.waitForSelector(".modal", { state: "detached" }); };
+const modalEsc = async () => { await page.waitForSelector(".modal input"); await page.press(".modal input", "Escape"); await page.waitForSelector(".modal", { state: "detached" }); };
+const werkzeug = () => page.evaluate(() => window.__app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.state.werkzeug);
 const bilderLaden = async dateien => {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".opbl-kopf button", { hasText: "Load images" }).click()]);
   await chooser.setFiles(dateien);
@@ -106,7 +108,7 @@ await check("Reorder with the mouse in the film strip", async () => {
 
 await check("Annotate: arrow, star, asterisk, number (with dialog), text; title + note", async () => {
   await page.locator(".opbl-miniatur").nth(0).click({ position: { x: 40, y: 40 } });
-  await knopf("Arrow").click(); await canvasZiehen(0.2, 0.2, 0.5, 0.5);
+  await knopf("Arrow").click(); await canvasZiehen(0.2, 0.2, 0.5, 0.5); await modalEsc();
   await page.locator(".opbl-swatch").nth(2).click();
   await knopf("Star").click(); await canvasKlick(0.7, 0.3);
   await knopf("Asterisk").click(); await canvasKlick(0.8, 0.6);
@@ -332,6 +334,40 @@ await check("Native note: all embedded images load, only the edited one is overw
   assert.notEqual(nachher[0], vorher[0], "edited image rewritten");
   assert.equal(nachher[1], vorher[1], "unedited image untouched");
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
+});
+
+await check("Arrow label: prompt after drawing, Esc/empty = arrow only, one undo step, back to Select after 3 s", async () => {
+  await page.locator(".opbl-miniatur").nth(1).click({ position: { x: 40, y: 40 } });
+  const anzahl = async () => (await st()).bilder[1].annotationen.length;
+  const start = await anzahl();
+  await knopf("Arrow").click();
+  await canvasZiehen(0.3, 0.3, 0.6, 0.6); await modalEingabe("Ureter");
+  let a = (await st()).bilder[1].annotationen.slice(start);
+  assert.deepEqual(a.map(x => x.typ), ["pfeil", "text"], JSON.stringify(a));
+  assert.equal(a[1].text, "Ureter");
+  assert.equal(a[1].farbe, a[0].farbe, "label in arrow colour");
+  assert.ok(a[1].pos[0] >= 0.6 && a[1].pos[1] >= 0.6 && a[1].pos[0] < 0.7 && a[1].pos[1] < 0.7, "label just beyond the tail: " + a[1].pos);
+  assert.equal(await werkzeug(), "pfeil", "tool stays active right after the label");
+  await page.locator(".opbl-canvas").screenshot({ path: path.join(out, "03-arrow-label.png") });
+  // a second arrow within 3 s, cancelled with Esc and with an empty entry
+  await canvasZiehen(0.8, 0.2, 0.6, 0.1); await modalEsc();
+  await canvasZiehen(0.8, 0.8, 0.9, 0.5); await modalEingabe("   ");
+  a = (await st()).bilder[1].annotationen.slice(start);
+  assert.deepEqual(a.map(x => x.typ), ["pfeil", "text", "pfeil", "pfeil"], "no label after Esc / empty input");
+  await page.evaluate(() => window.__app.workspace.getLeavesOfType("op-bild-labeling-editor")[0].view.contentEl.focus());
+  await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+  assert.equal(await anzahl(), start, "third undo removes arrow and label together");
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await anzahl(), start + 2, "redo restores both");
+  assert.equal(await werkzeug(), "pfeil");
+  await page.waitForTimeout(3300);
+  assert.equal(await werkzeug(), "auswahl", "switched back to Select");
+  assert.ok(await page.locator(".opbl-wz-btn.is-active", { hasText: "Select" }).count(), "toolbar shows Select");
+  // the timer does not override a tool chosen by hand
+  await knopf("Arrow").click(); await canvasZiehen(0.1, 0.5, 0.2, 0.6); await modalEsc();
+  await knopf("Star").click();
+  await page.waitForTimeout(3300);
+  assert.equal(await werkzeug(), "stern");
 });
 
 await check("No network access, no runtime errors", async () => {

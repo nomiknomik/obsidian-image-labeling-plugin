@@ -14,6 +14,8 @@ photos, usable for any images.
 - Sort by EXIF capture time, file name (natural order), file date or manually.
 - Tools: arrow (direction adjustable), star, asterisk, numbered marker, text. Each mark is drawn
   with a dark outline for readability on red backgrounds.
+- After drawing an arrow you are asked for an optional label (Esc = arrow only); 3 seconds
+  after the last arrow the tool switches back to Select.
 - Per image: title, note, footnotes from numbered markers, undo/redo, include/exclude.
 - File names are today's date + optional prefix + running number (`2026-12-01_OP1_01.jpg`);
   original names are always replaced. Alternatively a custom name with a running number.

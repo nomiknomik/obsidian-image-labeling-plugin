@@ -164,7 +164,7 @@ function zeichneNummer(ctx: Ctx, mitte: Punkt, basis: number, farbe: string, num
 }
 
 function zeichneText(ctx: Ctx, pos: Punkt, basis: number, farbe: string, text: string): void {
-  const groesse = Math.round(basis * 7);
+  const groesse = textSchriftPx(basis, 1);
   doppelZeichnen(ctx, farbe, (c, f, istKontur) => {
     c.font = `${groesse}px sans-serif`;
     c.textBaseline = "top";
@@ -178,6 +178,23 @@ function zeichneText(ctx: Ctx, pos: Punkt, basis: number, farbe: string, text: s
       c.fillText(text, pos[0], pos[1]);
     }
   });
+}
+
+// Font size in pixels of a text annotation (basis = target width / 250).
+export function textSchriftPx(basis: number, groesse: number): number { return Math.round(basis * groesse * 7); }
+
+// Top-left position (0-1) of an arrow label: just beyond the tail ("von"),
+// on the side facing away from the tip, kept inside the image. breite/hoehe =
+// text box size, abstand = gap, all relative to image width/height.
+export function textPositionAmPfeil(von: Punkt, nach: Punkt, breite: number, hoehe: number, abstand: Punkt): Punkt {
+  const dx = von[0] - nach[0], dy = von[1] - nach[1];
+  const laenge = Math.hypot(dx, dy);
+  const ux = laenge ? dx / laenge : 0, uy = laenge ? dy / laenge : 1;
+  const x = von[0] + ux * abstand[0], y = von[1] + uy * abstand[1];
+  const links = ux > 0.35 ? x : ux < -0.35 ? x - breite : x - breite / 2;
+  const oben = uy > 0.35 ? y : uy < -0.35 ? y - hoehe : y - hoehe / 2;
+  const klemmen = (v: number, max: number) => Math.min(Math.max(0, max), Math.max(0, v));
+  return [klemmen(links, 1 - breite), klemmen(oben, 1 - hoehe)];
 }
 
 // Trefferpruefung fuer die Auswahl im Editor (0-1-relativ).
