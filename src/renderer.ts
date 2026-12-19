@@ -4,12 +4,14 @@
 // Zielbreite ab (basis = zielbreite / 250).
 
 import type { Annotation, Bild, Punkt } from "./typen";
+import { quellRechteck, sichtbareGroesse } from "./zuschnitt";
 
 type Ctx = CanvasRenderingContext2D;
 
 export function zeichneBild(ctx: Ctx, bild: Bild, zielBreite: number, zielHoehe: number): void {
   ctx.clearRect(0, 0, zielBreite, zielHoehe);
-  ctx.drawImage(bild.img, 0, 0, zielBreite, zielHoehe);
+  const q = quellRechteck(bild); // crop: only the visible part is drawn
+  ctx.drawImage(bild.img, q.sx, q.sy, q.sb, q.sh, 0, 0, zielBreite, zielHoehe);
   const basis = zielBreite / 250;
   bild.annotationen.forEach(a => zeichneAnnotation(ctx, a, basis, zielBreite, zielHoehe));
 }
@@ -209,13 +211,14 @@ export function abstandZuStrecke(p: Punkt, a: Punkt, b: Punkt): number {
 
 // Export: rendert in Zielaufloesung neu (Annotationen eingebrannt, EXIF weg).
 export async function bildAlsBytes(b: Bild, maxKante: number, qualitaet: number): Promise<ArrayBuffer> {
-  let zielBreite = b.breite, zielHoehe = b.hoehe;
+  const g = sichtbareGroesse(b); // cropped size
+  let zielBreite = g.breite, zielHoehe = g.hoehe;
   if (maxKante > 0) {
-    const laengsteKante = Math.max(b.breite, b.hoehe);
+    const laengsteKante = Math.max(g.breite, g.hoehe);
     if (laengsteKante > maxKante) {
       const faktor = maxKante / laengsteKante;
-      zielBreite = Math.round(b.breite * faktor);
-      zielHoehe = Math.round(b.hoehe * faktor);
+      zielBreite = Math.max(1, Math.round(g.breite * faktor));
+      zielHoehe = Math.max(1, Math.round(g.hoehe * faktor));
     }
   }
   const canvas = createEl("canvas");

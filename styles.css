@@ -69,6 +69,7 @@
 /* Space held: drag moves elements */
 .opbl-canvas-wrapper canvas.opbl-canvas.opbl-verschiebe-modus { cursor: grab; }
 .opbl-canvas-wrapper canvas.opbl-canvas.opbl-verschiebe-modus.opbl-verschiebt { cursor: grabbing; }
+.opbl-canvas-wrapper canvas.opbl-canvas.opbl-zuschnitt-modus { cursor: crosshair; }
 .opbl-leer-hinweis {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   color: var(--text-muted); text-align: center; pointer-events: none;
