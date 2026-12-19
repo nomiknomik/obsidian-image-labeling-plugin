@@ -72,3 +72,66 @@ export function annotationenOhneZuschnitt(annotationen: Annotation[], z: Zuschni
   const f = (p: Punkt): Punkt => [z.x + p[0] * z.b, z.y + p[1] * z.h];
   return annotationen.map(a => annotationAbbilden(a, f));
 }
+
+// ---------------------------------------------------------------- Crop handles
+// Corners (dots) and edge middles (small rectangles) of the crop rectangle;
+// "innen" = inside the rectangle (moves it).
+export type ZuschnittGriff = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "innen";
+
+export const ZUSCHNITT_VOLL: Zuschnitt = { x: 0, y: 0, b: 1, h: 1 };
+
+// Is r (practically) the whole frame?
+export function istVollbild(r: Zuschnitt): boolean {
+  const e = 1e-6;
+  return r.x <= e && r.y <= e && r.x + r.b >= 1 - e && r.y + r.h >= 1 - e;
+}
+
+// Centre points of the eight handles (relative to the frame).
+export function griffPositionen(r: Zuschnitt): Record<Exclude<ZuschnittGriff, "innen">, Punkt> {
+  const x1 = r.x, x2 = r.x + r.b, xm = r.x + r.b / 2;
+  const y1 = r.y, y2 = r.y + r.h, ym = r.y + r.h / 2;
+  return { nw: [x1, y1], n: [xm, y1], ne: [x2, y1], e: [x2, ym], se: [x2, y2], s: [xm, y2], sw: [x1, y2], w: [x1, ym] };
+}
+
+// Which handle lies under pos? tx/ty = grab tolerance relative to the frame
+// (pixels / canvas size). Corners win over edges, edges over the inside.
+// Whole edges are grabbable, not only the small rectangle in the middle.
+export function griffTreffer(r: Zuschnitt, pos: Punkt, tx: number, ty: number): ZuschnittGriff | null {
+  const [px, py] = pos;
+  const x1 = r.x, x2 = r.x + r.b, y1 = r.y, y2 = r.y + r.h;
+  const nahX1 = Math.abs(px - x1) <= tx, nahX2 = Math.abs(px - x2) <= tx;
+  const nahY1 = Math.abs(py - y1) <= ty, nahY2 = Math.abs(py - y2) <= ty;
+  const imX = px >= x1 - tx && px <= x2 + tx, imY = py >= y1 - ty && py <= y2 + ty;
+  // On a tiny rectangle both edges are near: take the closer one.
+  const links = nahX1 && (!nahX2 || Math.abs(px - x1) <= Math.abs(px - x2));
+  const rechts = nahX2 && !links;
+  const oben = nahY1 && (!nahY2 || Math.abs(py - y1) <= Math.abs(py - y2));
+  const unten = nahY2 && !oben;
+  if (oben && links) return "nw";
+  if (oben && rechts) return "ne";
+  if (unten && links) return "sw";
+  if (unten && rechts) return "se";
+  if (oben && imX) return "n";
+  if (unten && imX) return "s";
+  if (links && imY) return "w";
+  if (rechts && imY) return "e";
+  if (px > x1 && px < x2 && py > y1 && py < y2) return "innen";
+  return null;
+}
+
+// New rectangle after dragging handle g by (dx, dy) from the rectangle o at
+// drag start. Edges stay inside the frame, the opposite edge stays put and
+// the size never drops below ZUSCHNITT_MIN. "innen" moves without resizing.
+export function rechteckZiehen(o: Zuschnitt, g: ZuschnittGriff, dx: number, dy: number): Zuschnitt {
+  if (g === "innen") {
+    const x = Math.min(1 - o.b, Math.max(0, o.x + dx));
+    const y = Math.min(1 - o.h, Math.max(0, o.y + dy));
+    return { x, y, b: o.b, h: o.h };
+  }
+  let x1 = o.x, x2 = o.x + o.b, y1 = o.y, y2 = o.y + o.h;
+  if (g.includes("w")) x1 = Math.min(x2 - ZUSCHNITT_MIN, Math.max(0, x1 + dx));
+  if (g.includes("e")) x2 = Math.max(x1 + ZUSCHNITT_MIN, Math.min(1, x2 + dx));
+  if (g.includes("n")) y1 = Math.min(y2 - ZUSCHNITT_MIN, Math.max(0, y1 + dy));
+  if (g.includes("s")) y2 = Math.max(y1 + ZUSCHNITT_MIN, Math.min(1, y2 + dy));
+  return { x: x1, y: y1, b: x2 - x1, h: y2 - y1 };
+}

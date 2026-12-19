@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 – 2026-12-19
+
+- **Crop with handles.** Clicking "Crop" now preselects the whole image. Dots at the corners and
+  small rectangles at the edges can be dragged with the mouse to adjust the crop (the whole edge
+  is grabbable); dragging inside the rectangle moves it, dragging outside draws a new one. The
+  cursor shows what a drag will do. Applying an unchanged (whole-image) selection crops nothing.
+  "Apply crop" / Enter, Esc and the saving behaviour are unchanged.
+
 ## 0.5.0 – 2026-12-19
 
 - **Crop.** New toolbar buttons "Crop" / "Apply crop" / "Cancel" / "Remove crop": drag a
