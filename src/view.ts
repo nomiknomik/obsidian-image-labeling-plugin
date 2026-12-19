@@ -246,7 +246,7 @@ export class OpBildView extends ItemView {
     // Native-note mode: only edited images are replaced (original goes to the trash).
     const nativ = ausgabe.createDiv("opbl-speichern");
     const btnNativ = nativ.createEl("button", { text: "Save edited images", cls: "mod-cta" });
-    btnNativ.title = "Replace only the edited images (same name, originals go to the trash). The note is not changed.";
+    btnNativ.title = "Replace only the edited images (same name, originals go to the system trash). The note is not changed.";
     btnNativ.onclick = () => void this.nativSpeichern();
     const textLabel = nativ.createEl("label", { cls: "opbl-dim" });
     const textBox = textLabel.createEl("input", { type: "checkbox" });
@@ -539,7 +539,7 @@ export class OpBildView extends ItemView {
     ursprung.toggle(datei instanceof TFile);
     if (datei instanceof TFile) {
       ursprung.setText(`Update in "${datei.basename}"`);
-      ursprung.title = "Replace the images (originals go to the trash) and the image block in this note";
+      ursprung.title = "Replace the images (originals go to the system trash) and the image block in this note";
     }
     const aktuell = this.plugin.letzteMarkdownDatei();
     this.el.btnAktuell.setText(aktuell ? `Into current note ("${aktuell.basename}")` : "Into current note");

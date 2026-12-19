@@ -345,6 +345,7 @@ await check("Native note: all embedded images load, only the edited one is overw
   assert.equal(papierkorb.sig, vorher[0], "original moved to the trash unchanged: " + papierkorb.pfade.join());
   assert.equal(papierkorb.pfade.length, 1, "only the edited image is trashed: " + papierkorb.pfade.join());
   assert.ok(papierkorb.gleicherPfad, "new image saved under the same path");
+  assert.equal(await page.evaluate(() => window.__systemTrash), true, "system trash requested");
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
 });
 

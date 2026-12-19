@@ -81,13 +81,16 @@ async function zielPfadFuerBild(app: App, einst: PluginEinstellungen, name: stri
 }
 
 // Replaces a vault image with new content without destroying the original:
-// the old file goes to the trash Obsidian is configured for (Settings > Files
-// and links > Deleted files: system trash or the vault's .trash folder), then
-// the new image is created under the same path, so all links stay valid.
-// If the write fails after trashing, the original can still be restored.
+// the old file goes to the system trash (macOS Trash / Windows Recycle Bin);
+// where that is not available (e.g. mobile) Obsidian falls back to the vault's
+// .trash folder. Then the new image is created under the same path, so all
+// links stay valid. If the write fails after trashing, the original can still
+// be restored. Deliberately independent of the "Deleted files" setting, which
+// may be "permanently delete".
 export async function ersetzenMitPapierkorb(app: App, datei: TFile, bytes: ArrayBuffer): Promise<TFile> {
   const pfad = datei.path;
-  await app.fileManager.trashFile(datei);
+  // eslint-disable-next-line obsidianmd/prefer-file-manager-trash-file -- originals must stay restorable even if "Deleted files" is set to permanently delete
+  await app.vault.trash(datei, true);
   return app.vault.createBinary(pfad, bytes);
 }
 

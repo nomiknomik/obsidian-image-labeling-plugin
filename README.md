@@ -27,10 +27,11 @@ photos, usable for any images.
   embedded images load, only edited ones are replaced under the same name, the note stays
   untouched (optional: write title/footnotes/note below the images).
 - **Originals are never overwritten directly.** Before an image file is replaced, the old file is
-  moved to the trash Obsidian is set to use (*Settings → Files and links → Deleted files*: system
-  trash or the vault's `.trash` folder), then the new image is saved under the same name and path,
-  so all links stay valid. To get an original back, restore it from that trash (with
-  "Permanently delete" selected there, no copy is kept).
+  moved to the **system trash** (macOS Trash, Windows Recycle Bin); where there is none (e.g. on
+  mobile), Obsidian uses the vault's `.trash` folder instead. This does not depend on the
+  "Deleted files" setting, so it also works with "Permanently delete". Then the new image is
+  saved under the same name and path, so all links stay valid. To get an original back, restore
+  it from the trash.
 - Re-open a saved block later and keep editing: the saved, annotated images are loaded straight
   from the vault (no originals needed). Only the vault file names, titles, notes and footnote
   texts are stored, compressed in a collapsed `<details>` element at the very bottom of the block.

@@ -71,6 +71,14 @@ class Vault {
   async process(f: TFile, fn: (t: string) => string) { const e = this.dateien.get(f.path)!; e.inhalt = fn(e.inhalt as string); return e.inhalt; }
   getMarkdownFiles() { return [...this.dateien.values()].map(e => e.datei).filter(d => d instanceof TFile && d.name.endsWith(".md")) as TFile[]; }
   on() { return {}; }
+  // Like vault.trash(f, true) when the system trash is not reachable: falls back to .trash.
+  async trash(f: TFile, system: boolean) {
+    w.__systemTrash = system;
+    const v = this, stamm = f.basename, end = f.name.slice(stamm.length);
+    let p = ".trash/" + f.name, n = 1;
+    while (v.dateien.has(p)) p = `.trash/${stamm} ${n++}${end}`;
+    const e = v.dateien.get(f.path)!; v.dateien.delete(f.path); v.dateien.set(p, e);
+  }
   umbenennen(f: TFile, neu: string) {
     const e = this.dateien.get(f.path)!; this.dateien.delete(f.path); this.eintragen(neu, f); this.dateien.set(neu, e);
   }
@@ -85,13 +93,7 @@ class FileManager {
     return p;
   }
   async renameFile(f: TFile, neu: string) { this.app.vault.umbenennen(f, neu); }
-  // Like Obsidian with "Deleted files: Move to Obsidian trash (.trash folder)".
-  async trashFile(f: TFile) {
-    const v = this.app.vault, stamm = f.basename, end = f.name.slice(stamm.length);
-    let p = ".trash/" + f.name, n = 1;
-    while (v.dateien.has(p)) p = `.trash/${stamm} ${n++}${end}`;
-    const e = v.dateien.get(f.path)!; v.dateien.delete(f.path); v.dateien.set(p, e);
-  }
+
   generateMarkdownLink(f: TFile) { return `![[${f.name}]]`; }
   getNewFileParent() { const f = new TFolder(); f.path = "/"; return f; }
 }
