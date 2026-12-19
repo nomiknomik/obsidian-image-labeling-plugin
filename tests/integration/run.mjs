@@ -237,6 +237,9 @@ await check("Reopened image: untouched file stays as is; new annotation is burne
   assert.ok((await notices()).some(x => x.includes("unchanged")));
   assert.equal(await gross(pfad1), vor1, "image without new annotation is not rewritten");
   assert.notEqual(await gross(pfad0), vor0, "image with a new annotation was re-rendered");
+  const name0 = pfad0.split("/").pop();
+  assert.equal(await page.evaluate(n => window.__app.vault.dateien.get(".trash/" + n)?.inhalt.byteLength, name0), vor0, "previous version moved to the trash");
+  assert.ok(!(await page.evaluate(n => window.__app.vault.dateien.has(".trash/" + n), pfad1.split("/").pop())), "unchanged image not trashed");
   const s = await st();
   assert.equal(s.bilder[0].annotationen.length, 0, "burned in");
   const n = s0.bilder[0].fussnoten.length;
@@ -317,6 +320,7 @@ await check("Native note: all embedded images load, only the edited one is overw
     return { bilder, text };
   });
   const vorher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
+  const trashVorher = await page.evaluate(() => [...window.__app.vault.dateien.keys()].filter(p => p.startsWith(".trash/")));
   await page.evaluate(() => window.__plugin.ausNotizOeffnen(window.__app.vault.getAbstractFileByPath("Native.md")));
   let s = await st();
   assert.equal(s.bilder.length, 2, "both embedded images loaded");
@@ -331,6 +335,16 @@ await check("Native note: all embedded images load, only the edited one is overw
   const nachher = await page.evaluate(b => b.map(p => new Uint8Array(window.__app.vault.dateien.get(p).inhalt).length + ":" + new Uint8Array(window.__app.vault.dateien.get(p).inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7)), info.bilder);
   assert.notEqual(nachher[0], vorher[0], "edited image rewritten");
   assert.equal(nachher[1], vorher[1], "unedited image untouched");
+  const papierkorb = await page.evaluate(([b, t]) => {
+    const v = window.__app.vault, name = b.split("/").pop();
+    const pfade = [...v.dateien.keys()].filter(p => p.startsWith(".trash/") && !t.includes(p));
+    const e = pfade.length === 1 && pfade[0].startsWith(".trash/" + name.replace(/\.[^.]+$/, "")) ? v.dateien.get(pfade[0]) : null;
+    return { pfade, sig: e ? new Uint8Array(e.inhalt).length + ":" + new Uint8Array(e.inhalt).slice(0, 4000).reduce((a, x) => (a * 31 + x) % 1e9, 7) : null,
+      gleicherPfad: !!v.getAbstractFileByPath(b) };
+  }, [info.bilder[0], trashVorher]);
+  assert.equal(papierkorb.sig, vorher[0], "original moved to the trash unchanged: " + papierkorb.pfade.join());
+  assert.equal(papierkorb.pfade.length, 1, "only the edited image is trashed: " + papierkorb.pfade.join());
+  assert.ok(papierkorb.gleicherPfad, "new image saved under the same path");
   assert.equal(await page.evaluate(() => window.__app.vault.dateien.get("Native.md").inhalt), info.text, "note unchanged");
 });
 

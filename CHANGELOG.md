@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Originals go to the trash instead of being overwritten.** Whenever a saved or embedded image
+  is replaced (native note mode and re-saving a block), the old file is first moved to the trash
+  configured in Obsidian (*Files and links → Deleted files*: system trash or `.trash` folder) and
+  the new image is then created under the same name and path, so links stay valid and the
+  original can be restored.
+
 ## 0.4.0 – 2026-12-19
 
 - **Native note mode.** Start the plugin from any plain note ("Edit images of the current note",

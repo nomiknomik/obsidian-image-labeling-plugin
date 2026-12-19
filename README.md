@@ -24,8 +24,13 @@ photos, usable for any images.
 - Save to the attachment folder and insert the Markdown block into a new note (optional
   template), the current note (at the cursor) or any chosen note.
 - **Plain notes:** run "Edit images of the current note" in any note with image embeds; all
-  embedded images load, only edited ones are overwritten in place, the note stays untouched
-  (optional: write title/footnotes/note below the images).
+  embedded images load, only edited ones are replaced under the same name, the note stays
+  untouched (optional: write title/footnotes/note below the images).
+- **Originals are never overwritten directly.** Before an image file is replaced, the old file is
+  moved to the trash Obsidian is set to use (*Settings → Files and links → Deleted files*: system
+  trash or the vault's `.trash` folder), then the new image is saved under the same name and path,
+  so all links stay valid. To get an original back, restore it from that trash (with
+  "Permanently delete" selected there, no copy is kept).
 - Re-open a saved block later and keep editing: the saved, annotated images are loaded straight
   from the vault (no originals needed). Only the vault file names, titles, notes and footnote
   texts are stored, compressed in a collapsed `<details>` element at the very bottom of the block.

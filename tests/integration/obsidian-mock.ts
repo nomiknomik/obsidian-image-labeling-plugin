@@ -85,6 +85,13 @@ class FileManager {
     return p;
   }
   async renameFile(f: TFile, neu: string) { this.app.vault.umbenennen(f, neu); }
+  // Like Obsidian with "Deleted files: Move to Obsidian trash (.trash folder)".
+  async trashFile(f: TFile) {
+    const v = this.app.vault, stamm = f.basename, end = f.name.slice(stamm.length);
+    let p = ".trash/" + f.name, n = 1;
+    while (v.dateien.has(p)) p = `.trash/${stamm} ${n++}${end}`;
+    const e = v.dateien.get(f.path)!; v.dateien.delete(f.path); v.dateien.set(p, e);
+  }
   generateMarkdownLink(f: TFile) { return `![[${f.name}]]`; }
   getNewFileParent() { const f = new TFolder(); f.path = "/"; return f; }
 }

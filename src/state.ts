@@ -93,7 +93,7 @@ export class ProjektState {
   // spaeteren Tag nicht alle Dateien umbenennt.
   datum: string | null = null;
   zielNotizPfad: string | null = null;
-  // Native-note mode: plain note with embeds, images are overwritten in place.
+  // Native-note mode: plain note with embeds, images are replaced in place (originals to the trash).
   nativ = false;
 
   private horcher: (() => void)[] = [];
